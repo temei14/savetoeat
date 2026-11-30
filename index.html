@@ -755,11 +755,31 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v6";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v6";
+  const STORAGE_KEY = "somedate_restaurants_v7";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v7";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
-  // 支援中英文分區、屋苑/商場/港鐵站關鍵字對應香港 18 區
+  const REGION_FALLBACK_COORDS = {
+    "中西區": { lat: 22.2866, lng: 114.1500 },
+    "灣仔區": { lat: 22.2775, lng: 114.1757 },
+    "東區": { lat: 22.2841, lng: 114.2241 },
+    "南區": { lat: 22.2473, lng: 114.1588 },
+    "油尖旺區": { lat: 22.3118, lng: 114.1694 },
+    "深水埗區": { lat: 22.3302, lng: 114.1622 },
+    "九龍城區": { lat: 22.3282, lng: 114.1915 },
+    "黃大仙區": { lat: 22.3418, lng: 114.1930 },
+    "觀塘區": { lat: 22.3133, lng: 114.2258 },
+    "荃灣區": { lat: 22.3713, lng: 114.1144 },
+    "葵青區": { lat: 22.3549, lng: 114.1277 },
+    "沙田區": { lat: 22.3814, lng: 114.1870 },
+    "大埔區": { lat: 22.4508, lng: 114.1642 },
+    "北區": { lat: 22.4947, lng: 114.1381 },
+    "西貢區": { lat: 22.3838, lng: 114.2707 },
+    "屯門區": { lat: 22.3916, lng: 114.1491 },
+    "元朗區": { lat: 22.4445, lng: 114.0222 },
+    "離島區": { lat: 22.2630, lng: 113.9630 }
+  };
+
   const DISTRICT_KEYWORDS = [
     { region: "中西區", keys: ["中西區", "中環", "上環", "西營盤", "堅尼地城", "金鐘", "半山", "山頂", "石塘咀", "西環", "central", "sheung wan", "sai ying pun", "kennedy town", "admiralty", "mid-levels", "soho", "lan kwai fong", "蘭桂坊"] },
     { region: "灣仔區", keys: ["灣仔區", "灣仔", "銅鑼灣", "天后", "大坑", "跑馬地", "渣甸山", "wan chai", "wanchai", "causeway bay", "tin hau", "tai hang", "happy valley"] },
@@ -784,13 +804,11 @@
   function detectRegionFromText(text) {
     const lower = (text || "").toLowerCase();
     if (!lower.trim()) return "";
-    // 優先精準匹配「XX區」字眼
     for (const item of DISTRICT_KEYWORDS) {
       if (lower.includes(item.region.toLowerCase())) {
         return item.region;
       }
     }
-    // 再匹配細分區／街道／英文地名
     for (const item of DISTRICT_KEYWORDS) {
       for (const kw of item.keys) {
         if (lower.includes(kw.toLowerCase())) {
@@ -853,6 +871,7 @@
   let userLocation = null;
   let map = null;
   let markersLayer = null;
+  let mapInitialized = false;
   let selectedRating = 5;
   let pendingClipboardText = "";
 
@@ -1018,23 +1037,27 @@
   }
 
   function renderMap() {
+    const mapEl = document.getElementById("map");
+    if (!mapEl) return;
+
     if (!map) {
-      map = L.map("map").setView([22.3027, 114.1772], 12);
+      map = L.map("map", { preferCanvas: true }).setView([22.3027, 114.1772], 12);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap"
       }).addTo(map);
       markersLayer = L.layerGroup().addTo(map);
+      mapInitialized = true;
     }
 
     markersLayer.clearLayers();
     const bounds = [];
 
-    if (userLocation) {
+    if (userLocation && userLocation.lat && userLocation.lng) {
       L.circleMarker([userLocation.lat, userLocation.lng], {
         radius: 8,
         color: "#007aff",
         fillColor: "#007aff",
-        fillOpacity: 0.8
+        fillOpacity: 0.85
       })
         .bindPopup("你目前嘅位置")
         .addTo(markersLayer);
@@ -1042,26 +1065,44 @@
     }
 
     getFilteredPlaces().forEach((p) => {
-      if (!p.lat || !p.lng) return;
-      const statusTag = p.visited ? `✅ 已去 (${p.rating || "-"}★)` : "⬜ 未去食";
+      const lat = parseFloat(p.lat);
+      const lng = parseFloat(p.lng);
+      if (Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+      const statusTag = p.visited
+        ? `✅ 已去 (${p.rating || "-"}★${(p.attendees && p.attendees.length) ? " · " + p.attendees.join("、") : ""})`
+        : "⬜ 未去食";
       const searchByNameQuery = [p.name, p.region, p.address].filter(Boolean).join(" ");
-      const marker = L.marker([p.lat, p.lng]).bindPopup(`
-        <strong>${escapeHTML(p.name)}</strong> (${statusTag})<br/>
-        ${escapeHTML(p.region)} · ${escapeHTML(p.category)}<br/>
-        ${p.mainDish ? `主打：${escapeHTML(p.mainDish)}<br/>` : ""}
-        ${p.address ? `地址：${escapeHTML(p.address)}<br/>` : ""}
-        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}" target="_blank">Google Map 搜尋店名</a>
+
+      const marker = L.marker([lat, lng]).bindPopup(`
+        <strong>${escapeHTML(p.name)}</strong><br/>
+        <span style="font-size:12px;">${escapeHTML(statusTag)}</span><br/>
+        <span style="font-size:12px;">${escapeHTML(p.region)} · ${escapeHTML(p.category)}</span><br/>
+        ${p.mainDish ? `<span style="font-size:12px;">主打：${escapeHTML(p.mainDish)}</span><br/>` : ""}
+        ${p.address ? `<span style="font-size:12px;">地址：${escapeHTML(p.address)}</span><br/>` : ""}
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}" target="_blank" rel="noopener">Google Map 搜尋店名</a>
       `);
+
       marker.addTo(markersLayer);
-      bounds.push([p.lat, p.lng]);
+      bounds.push([lat, lng]);
     });
 
     setTimeout(() => {
+      if (!map) return;
       map.invalidateSize();
-      if (bounds.length > 0) {
+      if (bounds.length === 1) {
+        map.setView(bounds[0], 15);
+      } else if (bounds.length > 1) {
         map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
       }
-    }, 100);
+    }, 120);
+  }
+
+  function refreshViews() {
+    renderList();
+    if (mapInitialized || document.getElementById("mapWrap").style.display === "block") {
+      renderMap();
+    }
   }
 
   function locateUser() {
@@ -1077,8 +1118,7 @@
         userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         btn.textContent = "📡 已定位";
         checkNearbyNudge();
-        renderList();
-        if (document.getElementById("mapWrap").style.display === "block") renderMap();
+        refreshViews();
       },
       () => {
         btn.textContent = "📡 附近";
@@ -1169,8 +1209,7 @@
 
     savePlaces();
     document.getElementById("visitModal").classList.remove("open");
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+    refreshViews();
   });
 
   document.getElementById("unvisitBtn").addEventListener("click", () => {
@@ -1182,15 +1221,14 @@
     );
     savePlaces();
     document.getElementById("visitModal").classList.remove("open");
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+    refreshViews();
   });
 
   window.deletePlace = function (id) {
     if (!confirm("確定刪除呢間餐廳？")) return;
     places = places.filter((p) => p.id !== id);
     savePlaces();
-    renderList();
+    refreshViews();
   };
 
   window.editPlace = function (id) {
@@ -1211,49 +1249,87 @@
     document.getElementById("addModal").classList.add("open");
   };
 
-  // 監聽 Google Map 地址輸入或貼上，即時自動切換正確地區
   document.getElementById("fAddress").addEventListener("input", syncRegionFromAddressInput);
   document.getElementById("fAddress").addEventListener("change", syncRegionFromAddressInput);
   document.getElementById("fAddress").addEventListener("paste", () => {
     setTimeout(syncRegionFromAddressInput, 20);
   });
 
+  async function queryNominatim(queryText) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=hk&limit=1&q=${encodeURIComponent(queryText)}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(url, {
+        headers: { "Accept-Language": "zh-HK,zh-TW,en" },
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) {
+        return {
+          lat: parseFloat(parseFloat(data[0].lat).toFixed(5)),
+          lng: parseFloat(parseFloat(data[0].lon).toFixed(5))
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function resolveCoords({ name, address, region }) {
+    const streetOnly = (address || "")
+      .replace(/(?:地下|地舖|地庫|閣樓|\d+\s*[\/／-]?\s*\d*\s*樓|\d+\s*室).*$/g, "")
+      .trim();
+
+    const candidates = [
+      address ? `${address} 香港` : "",
+      streetOnly && streetOnly !== address ? `${streetOnly} 香港` : "",
+      name ? `${name} ${region} 香港` : "",
+      `${region} 香港`
+    ].filter(Boolean);
+
+    for (const q of candidates) {
+      const hit = await queryNominatim(q);
+      if (hit) return hit;
+    }
+
+    return REGION_FALLBACK_COORDS[region] || { lat: 22.3027, lng: 114.1772 };
+  }
+
   async function lookupAddressAndCoords(autoSilent = false) {
     const name = document.getElementById("fName").value.trim();
+    const address = document.getElementById("fAddress").value.trim();
     const region = document.getElementById("fRegion").value;
-    if (!name) {
-      if (!autoSilent) alert("請先輸入或抽出餐廳名稱！");
+
+    if (!name && !address) {
+      if (!autoSilent) alert("請先輸入餐廳名稱或地址！");
       return false;
     }
+
+    syncRegionFromAddressInput();
+
     const btn = document.getElementById("geocodeBtn");
-    const prevText = btn.textContent;
-    btn.textContent = "查詢中...";
+    const prevText = btn ? btn.textContent : "🔍 查地址";
+    if (btn) btn.textContent = "查詢中...";
+
     try {
-      const q = encodeURIComponent(`${name} ${region} 香港`);
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&q=${q}`);
-      const data = await res.json();
-      if (data && data.length > 0) {
-        const hit = data[0];
-        document.getElementById("fLat").value = parseFloat(hit.lat).toFixed(5);
-        document.getElementById("fLng").value = parseFloat(hit.lon).toFixed(5);
-        if (!document.getElementById("fAddress").value.trim() && hit.display_name) {
-          document.getElementById("fAddress").value = hit.display_name;
+      const found = await resolveCoords({ name, address, region });
+      if (found) {
+        document.getElementById("fLat").value = found.lat;
+        document.getElementById("fLng").value = found.lng;
+        if (btn) {
+          btn.textContent = "✅ 已填入";
+          setTimeout(() => (btn.textContent = prevText), 1800);
         }
-        syncRegionFromAddressInput();
-        btn.textContent = "✅ 已填入";
-        setTimeout(() => (btn.textContent = "🔍 查地址"), 1800);
         return true;
       }
-      btn.textContent = prevText;
-      if (!autoSilent) {
-        alert("自動查唔到地址，你可以直接按上面「🗺️ Google Map 搜尋店名」去查！");
-      }
+      if (btn) btn.textContent = prevText;
       return false;
     } catch {
-      btn.textContent = prevText;
-      if (!autoSilent) {
-        alert("查詢時發生錯誤，你可以直接按「🗺️ Google Map 搜尋店名」。");
-      }
+      if (btn) btn.textContent = prevText;
       return false;
     }
   }
@@ -1301,7 +1377,6 @@
     return "";
   }
 
-  // 自動從網站內容或貼文中抽取「主打菜式」與「推介菜式」
   function extractDishesFromText(text) {
     const lines = (text || "")
       .split(/\r?\n/)
@@ -1310,7 +1385,6 @@
 
     const candidates = [];
 
-    // 1. 優先匹配帶有「主打／招牌／必食／推介／推薦／名物」等標籤嘅句式
     const labelRegex = /(?:主打菜式|主打|招牌菜|招牌|必食推介|必食|必點|人氣推介|推介菜式|推介|推薦|名物|signature|must[- ]?try)\s*[:：]\s*([^\n\r。！!？?]{2,55})/gi;
     let m;
     while ((m = labelRegex.exec(text || "")) !== null) {
@@ -1323,7 +1397,6 @@
       }
     }
 
-    // 2. 掃描每行有食物動詞或價錢（如「$88」、「HK$128」）附近嘅菜名
     const dishKeywords = /(?:和牛|牛扒|意粉|拉麵|船麵|刺身分|壽司|丼|漢堡|蛋撻|窩夫|梳乎厘|咖喱|烤餅|炸雞|部隊鍋|烤肉|火鍋|雞煲|點心|燒味|雲吞麵|河粉|海南雞|冬蔭功|提拉米蘇|tiramisu|pasta|burger|ramen|latte|steak)/i;
     for (const line of lines) {
       if (line.length > 45 || /http|www\.|地址|營業時間|電話|訂座|follow|share/i.test(line)) continue;
@@ -1338,7 +1411,6 @@
       }
     }
 
-    // 去重並拆分成主打菜式（首 1-2 項）與必食招牌菜（其餘推介）
     const unique = [];
     for (const item of candidates) {
       const parts = item.split(/[、,，／/]+/).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 25);
@@ -1395,25 +1467,21 @@
 
       const combinedText = [raw, webText].filter(Boolean).join("\n");
 
-      // 自動判斷地區
       const detectedRegion = detectRegionFromText(combinedText);
       if (detectedRegion) {
         document.getElementById("fRegion").value = detectedRegion;
       }
 
-      // 菜系自動判斷
       const detectedCat = detectCategoryFromText(combinedText);
       if (detectedCat) {
         document.getElementById("fCategory").value = detectedCat;
       }
 
-      // 營業時間自動提取
       const hoursMatch = combinedText.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*(\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}(?:\s*[,，/]\s*\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2})?)/i);
       if (hoursMatch && !document.getElementById("fHours").value.trim()) {
         document.getElementById("fHours").value = hoursMatch[1].trim();
       }
 
-      // 地址自動提取，並同步更新地區
       if (!document.getElementById("fAddress").value.trim()) {
         const addrLabelMatch = combinedText.match(/(?:地址|address)\s*[:：]\s*([^\n\r]{4,65})/i);
         if (addrLabelMatch) {
@@ -1428,7 +1496,6 @@
         }
       }
 
-      // 自動抽取網站／貼文推介的主打菜式與招牌菜
       const dishes = extractDishesFromText(combinedText);
       if (dishes.mainDish && !document.getElementById("fMainDish").value.trim()) {
         document.getElementById("fMainDish").value = dishes.mainDish;
@@ -1499,7 +1566,7 @@
         noteInput.value = restLines || textWithoutUrl;
       }
 
-      if (nameInput.value.trim() && !document.getElementById("fAddress").value.trim()) {
+      if ((nameInput.value.trim() || document.getElementById("fAddress").value.trim())) {
         await lookupAddressAndCoords(true);
       }
     } finally {
@@ -1515,26 +1582,39 @@
     lookupAddressAndCoords(false);
   });
 
-  document.getElementById("savePlaceBtn").addEventListener("click", () => {
+  document.getElementById("savePlaceBtn").addEventListener("click", async () => {
     const name = document.getElementById("fName").value.trim();
     if (!name) {
       alert("請輸入餐廳名稱！");
       return;
     }
+
+    syncRegionFromAddressInput();
+    const region = document.getElementById("fRegion").value;
+    const address = document.getElementById("fAddress").value.trim();
     const editId = document.getElementById("editId").value;
     const existing = editId ? places.find((p) => p.id === editId) : null;
+
+    let lat = parseFloat(document.getElementById("fLat").value);
+    let lng = parseFloat(document.getElementById("fLng").value);
+
+    if (Number.isNaN(lat) || Number.isNaN(lng)) {
+      const resolved = await resolveCoords({ name, address, region });
+      lat = resolved.lat;
+      lng = resolved.lng;
+    }
 
     const item = {
       id: editId || Date.now().toString(),
       name,
       category: document.getElementById("fCategory").value,
-      region: document.getElementById("fRegion").value,
-      address: document.getElementById("fAddress").value.trim(),
+      region,
+      address,
       mainDish: document.getElementById("fMainDish").value.trim(),
       hours: document.getElementById("fHours").value.trim(),
       signature: document.getElementById("fSignature").value.trim(),
-      lat: parseFloat(document.getElementById("fLat").value) || (existing ? existing.lat : null),
-      lng: parseFloat(document.getElementById("fLng").value) || (existing ? existing.lng : null),
+      lat: Number.isNaN(lat) ? (existing ? existing.lat : 22.3027) : lat,
+      lng: Number.isNaN(lng) ? (existing ? existing.lng : 114.1772) : lng,
       note: document.getElementById("fNote").value.trim(),
       visited: existing ? existing.visited : false,
       rating: existing ? existing.rating : null,
@@ -1550,8 +1630,7 @@
 
     savePlaces();
     document.getElementById("addModal").classList.remove("open");
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+    refreshViews();
   });
 
   function openPlanner() {
@@ -1653,8 +1732,7 @@
   document.getElementById("locateBtn").onclick = locateUser;
 
   document.getElementById("searchInput").addEventListener("input", () => {
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+    refreshViews();
   });
 
   document.getElementById("statusChips").addEventListener("click", (e) => {
@@ -1664,8 +1742,7 @@
     chip.classList.add("status-active");
     currentStatus = chip.dataset.status;
     if (currentStatus === "NEARBY" && !userLocation) locateUser();
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+    refreshViews();
   });
 
   document.getElementById("cuisineChips").addEventListener("click", (e) => {
@@ -1674,8 +1751,7 @@
     document.querySelectorAll("#cuisineChips .chip").forEach((c) => c.classList.remove("active"));
     chip.classList.add("active");
     currentCuisine = chip.dataset.cuisine;
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+    refreshViews();
   });
 
   document.querySelectorAll(".nav-item").forEach((btn) => {
