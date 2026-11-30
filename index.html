@@ -711,10 +711,13 @@
       </div>
       <div class="field">
         <label>訂座功能</label>
-        <select id="fBooking">
-          <option value="未見訂座">未見訂座</option>
-          <option value="有訂座">有訂座</option>
-        </select>
+        <input type="text" id="fBooking" list="bookingOptions" placeholder="例如：Open Rice可訂座 / Google Map可訂座" />
+        <datalist id="bookingOptions">
+          <option value="未見訂座"></option>
+          <option value="Google Map可訂座"></option>
+          <option value="Open Rice可訂座"></option>
+          <option value="Google Map可訂座、Open Rice可訂座"></option>
+        </datalist>
       </div>
     </div>
 
@@ -787,8 +790,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v11";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v11";
+  const STORAGE_KEY = "somedate_restaurants_v12";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v12";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const REGION_FALLBACK_COORDS = {
@@ -810,20 +813,6 @@
     "屯門區": { lat: 22.3916, lng: 114.1491 },
     "元朗區": { lat: 22.4445, lng: 114.0222 },
     "離島區": { lat: 22.2630, lng: 113.9630 }
-  };
-
-  const CUISINE_PRICE_FALLBACK = {
-    "港式": "$60 - $120",
-    "日式": "$150 - $350",
-    "韓式": "$150 - $280",
-    "東南亞": "$100 - $200",
-    "印度": "$120 - $220",
-    "西式": "$180 - $400",
-    "Cafe": "$80 - $160",
-    "中式": "$120 - $280",
-    "火鍋": "$200 - $400",
-    "甜品": "$50 - $100",
-    "其他": "$100 - $200"
   };
 
   const DISTRICT_KEYWORDS = [
@@ -874,16 +863,29 @@
     }
   }
 
+  function to24HourTime(period, timeStr) {
+    const parts = timeStr.replace(".", ":").split(":");
+    let h = parseInt(parts[0], 10);
+    const m = parts[1] ? parts[1].padStart(2, "0") : "00";
+    if (/下午|pm/i.test(period) && h < 12) h += 12;
+    if (/上午|am/i.test(period) && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${m}`;
+  }
+
   function simplifyHours(rawHoursText) {
     const txt = (rawHoursText || "").trim();
     if (!txt) return "";
+    if (/24\s*小時|24\s*hours|全日營業/i.test(txt)) {
+      return "24 小時營業";
+    }
 
     const slots = [];
-    const rangeRegex = /(\d{1,2}:\d{2})\s*[-~–—至到]\s*(\d{1,2}:\d{2})/g;
+    // 支援 11:30 - 22:00、11:30–22:00、上午11:30至下午10:00 等寫法
+    const rangeRegex = /(?:(上午|下午|am|pm)\s*)?(\d{1,2}[:.]\d{2})\s*[-~–—至到]\s*(?:(上午|下午|am|pm)\s*)?(\d{1,2}[:.]\d{2})/gi;
     let match;
     while ((match = rangeRegex.exec(txt)) !== null) {
-      const start = match[1].padStart(5, "0");
-      const end = match[2].padStart(5, "0");
+      const start = to24HourTime(match[1] || "", match[2]);
+      const end = to24HourTime(match[3] || "", match[4]);
       const pair = `${start} - ${end}`;
       if (!slots.includes(pair)) {
         slots.push(pair);
@@ -899,10 +901,29 @@
     return slots.slice(0, 2).join(" / ");
   }
 
+  function extractHoursFromText(text) {
+    const src = text || "";
+    const lineMatch = src.match(/(?:營業時間|時間|open|hours)[^\n\r]{0,15}[:：]?\s*([^\n\r]{3,100})/i);
+    if (lineMatch && lineMatch[1]) {
+      const simplified = simplifyHours(lineMatch[1]);
+      if (simplified) return simplified;
+    }
+
+    const periodRange = src.match(/(?:上午|下午|am|pm)?\s*\d{1,2}[:.]\d{2}\s*[-~–—至到]\s*(?:上午|下午|am|pm)?\s*\d{1,2}[:.]\d{2}/i);
+    if (periodRange) {
+      return simplifyHours(periodRange[0]);
+    }
+
+    if (/24\s*小時營業|24\s*hours/i.test(src)) {
+      return "24 小時營業";
+    }
+    return "";
+  }
+
   function extractAvgPriceFromText(text) {
     const src = text || "";
     const patterns = [
-      /(?:人均|平均每人消費|每人平均|平均消費|每位|per person|avg\.?\s*price|price per person)\s*[:：約為]?\s*((?:HK\$|\$|MOP\$|¥|￥)?\s*\d+(?:,\d{3})*(?:\s*[-~–—至到]\s*(?:HK\$|\$|MOP\$|¥|￥)?\s*\d+(?:,\d{3})*)?)/i,
+      /(?:人均|平均每人消費|每人平均|平均消費|每位|人均消費|per person|avg\.?\s*price|price per person)\s*[:：約為]?\s*((?:HK\$|\$|MOP\$|¥|￥)?\s*\d+(?:,\d{3})*(?:\s*[-~–—至到]\s*(?:HK\$|\$|MOP\$|¥|￥)?\s*\d+(?:,\d{3})*)?)/i,
       /((?:HK\$|\$)\s*\d{2,4}\s*[-~–—至到]\s*(?:HK\$|\$)\s*\d{2,4})\s*(?:\/人|每人|人均)?/i
     ];
 
@@ -916,11 +937,43 @@
     return "";
   }
 
-  function detectBookingFromText(text) {
+  function hasBookingKeyword(text) {
     const t = (text || "").toLowerCase();
-    if (/(?:可訂座|提供訂座|接受訂座|網上訂座|立即訂座|訂位|預約|book a table|reservations?|reserve|opentable|inline\.app|chope)/i.test(t) &&
-        !/(?:不設訂座|暫不接受訂座|walk-?in only|不接受預約|冇訂座)/i.test(t)) {
-      return "有訂座";
+    if (!t) return false;
+    const negative = /(?:不設訂座|暫不接受訂座|walk-?in only|不接受預約|冇訂座|不提供訂座)/i.test(t);
+    const positive = /(?:可訂座|提供訂座|接受訂座|網上訂座|立即訂座|訂座|訂位|預約|book a table|reservations?|reserve|opentable|inline\.app|chope|訂餐座)/i.test(t);
+    return positive && !negative;
+  }
+
+  async function fetchOpenRiceSnippet(name, region) {
+    const q = [name, region, "OpenRice 香港"].filter(Boolean).join(" ").trim();
+    if (!q) return "";
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const url = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) return "";
+      return (await res.text() || "").slice(0, 5000);
+    } catch {
+      return "";
+    }
+  }
+
+  async function determineBookingStatus(gmapText, name, region) {
+    const gmapHasBooking = hasBookingKeyword(gmapText);
+    const openriceSnippet = await fetchOpenRiceSnippet(name, region);
+    const openriceHasBooking = hasBookingKeyword(openriceSnippet);
+
+    if (gmapHasBooking && openriceHasBooking) {
+      return "Google Map可訂座、Open Rice可訂座";
+    }
+    if (openriceHasBooking) {
+      return "Open Rice可訂座";
+    }
+    if (gmapHasBooking) {
+      return "Google Map可訂座";
     }
     return "未見訂座";
   }
@@ -953,7 +1006,7 @@
       mainDish: "和牛船麵",
       hours: "11:30 - 22:00",
       avgPrice: "$100 - $200",
-      booking: "有訂座",
+      booking: "Open Rice可訂座",
       lat: 22.2768,
       lng: 114.1722,
       note: "湯底濃郁，lunch hour 好多人",
@@ -1424,54 +1477,40 @@
     }
   }
 
-  async function fetchPlaceWebSnippet(name, address, region) {
-    const query = [name, address, region, "香港"].filter(Boolean).join(" ").trim();
-    if (!query) return "";
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
-      const searchUrl = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-      const res = await fetch(searchUrl, { signal: controller.signal });
-      clearTimeout(timer);
-      if (!res.ok) return "";
-      const text = await res.text();
-      return (text || "").slice(0, 6000);
-    } catch {
-      return "";
-    }
-  }
-
   async function autoUpdatePlaceDetailsFromInput(externalText = "") {
     const name = document.getElementById("fName").value.trim();
     const address = document.getElementById("fAddress").value.trim();
     const region = document.getElementById("fRegion").value;
-    const category = document.getElementById("fCategory").value;
+    const pasteVal = document.getElementById("pasteRaw").value.trim();
+    const sourceText = [externalText, pasteVal, name, address, region].filter(Boolean).join("\n");
 
-    if (!name && !address && !externalText) return;
+    if (!sourceText.trim()) return;
 
     const hoursEl = document.getElementById("fHours");
     const priceEl = document.getElementById("fAvgPrice");
     const bookingEl = document.getElementById("fBooking");
 
-    const snippet = externalText ? "" : await fetchPlaceWebSnippet(name, address, region);
-    const combined = [externalText, name, address, region, snippet].filter(Boolean).join("\n");
-
+    // 1. 營業時間（簡化處理）
     if (!hoursEl.dataset.manual) {
-      const hoursMatch = combined.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*([^\n\r]{4,80}?\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}[^\n\r]{0,30})/i);
-      const rawHours = hoursMatch ? hoursMatch[1] : (combined.match(/\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}/)?.[0] || "");
-      const simplified = simplifyHours(rawHours);
-      if (simplified) {
-        hoursEl.value = simplified;
+      const extractedHours = extractHoursFromText(sourceText);
+      if (extractedHours) {
+        hoursEl.value = extractedHours;
       }
     }
 
+    // 2. 平均每人消費額（只填抽到嘅實際資料，唔用假估價覆蓋）
     if (!priceEl.dataset.manual) {
-      const extractedPrice = extractAvgPriceFromText(combined);
-      priceEl.value = extractedPrice || CUISINE_PRICE_FALLBACK[category] || "$100 - $200";
+      const extractedPrice = extractAvgPriceFromText(sourceText);
+      if (extractedPrice) {
+        priceEl.value = extractedPrice;
+      }
     }
 
-    if (!bookingEl.dataset.manual) {
-      bookingEl.value = detectBookingFromText(combined);
+    // 3. 同時檢查 Google Map 與 Open Rice 訂座功能
+    if (!bookingEl.dataset.manual && name) {
+      bookingEl.value = await determineBookingStatus(sourceText, name, region);
+    } else if (!bookingEl.dataset.manual && !bookingEl.value.trim()) {
+      bookingEl.value = hasBookingKeyword(sourceText) ? "Google Map可訂座" : "未見訂座";
     }
   }
 
@@ -1500,14 +1539,6 @@
   });
   document.getElementById("fName").addEventListener("blur", () => {
     autoUpdatePlaceDetailsFromInput();
-  });
-
-  document.getElementById("fCategory").addEventListener("change", () => {
-    const priceEl = document.getElementById("fAvgPrice");
-    const category = document.getElementById("fCategory").value;
-    if (!priceEl.dataset.manual && !priceEl.value.trim()) {
-      priceEl.value = CUISINE_PRICE_FALLBACK[category] || "";
-    }
   });
 
   async function lookupAddressAndCoords(autoSilent = false) {
@@ -1642,7 +1673,7 @@
     try {
       const isShortGmapUrlOnly = /^https?:\/\/maps\.app\.goo\.gl\/[^\s]+$/i.test(raw);
       if (isShortGmapUrlOnly && tipEl) {
-        tipEl.textContent = "偵測到 Google Maps 短連結：瀏覽器未能直接展開短連結全文，建議順手複製 Google Maps 餐廳頁文字貼入嚟，抽出資料會更齊全。";
+        tipEl.textContent = "偵測到 Google Maps 短連結：建議順手複製 Google Maps 餐廳頁文字貼入嚟，抽出時間同人均消費會更準確。";
       }
 
       const detectedRegion = detectRegionFromText(raw);
@@ -1746,7 +1777,7 @@
       mainDish: document.getElementById("fMainDish").value.trim(),
       hours: simplifiedHours,
       avgPrice: document.getElementById("fAvgPrice").value.trim(),
-      booking: document.getElementById("fBooking").value || "未見訂座",
+      booking: document.getElementById("fBooking").value.trim() || "未見訂座",
       lat: finalLat,
       lng: finalLng,
       note: document.getElementById("fNote").value.trim(),
@@ -1808,10 +1839,9 @@
     resetManualFlags();
     document.getElementById("modalTitle").textContent = "記低「遲啲食」餐廳";
     document.getElementById("editId").value = "";
-    ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fAvgPrice", "fLat", "fLng", "fNote"].forEach(
+    ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fAvgPrice", "fBooking", "fLat", "fLng", "fNote"].forEach(
       (id) => (document.getElementById(id).value = "")
     );
-    document.getElementById("fBooking").value = "未見訂座";
     document.getElementById("parseStatusTip").textContent = "提示：直接全選複製 Google Maps 餐廳頁面文字貼入嚟，抽出地址、簡化營業時間同人均消費最準確。";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
