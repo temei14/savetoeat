@@ -521,26 +521,34 @@
   </div>
 
   <div class="search-box">
-    <input type="text" id="searchInput" placeholder="搜尋餐廳、菜式、地區或人物（例如：泰式 灣仔、娘娘）..." />
+    <input type="text" id="searchInput" placeholder="搜尋餐廳、菜式、地區或人物（例如：東南亞 灣仔、娘娘）..." />
   </div>
 
+  <!-- 狀態篩選列 -->
   <div class="filter-row" id="statusChips">
     <div class="chip status-active" data-status="ALL">全部狀態</div>
     <div class="chip" data-status="UNVISITED">⬜ 未去食</div>
     <div class="chip" data-status="VISITED">✅ 已經去食</div>
+    <div class="chip" data-status="PERSON:娘娘">👑 娘娘已吃</div>
+    <div class="chip" data-status="PERSON:小晴子">🌸 小晴子已吃</div>
+    <div class="chip" data-status="PERSON:May">✨ May已吃</div>
     <div class="chip" data-status="NEARBY">🚶 1km 內</div>
   </div>
 
+  <!-- 菜系篩選列 -->
   <div class="filter-row" id="cuisineChips">
     <div class="chip active" data-cuisine="ALL">全部菜系</div>
-    <div class="chip" data-cuisine="港式/茶記">🥢 港式 / 茶記</div>
-    <div class="chip" data-cuisine="日式">🍣 日式</div>
-    <div class="chip" data-cuisine="韓式">🥘 韓式</div>
-    <div class="chip" data-cuisine="泰式/東南亞">🌶️ 泰式 / 東南亞</div>
-    <div class="chip" data-cuisine="西式/Cafe">🍝 西式 / Cafe</div>
-    <div class="chip" data-cuisine="中式/火鍋">🍲 中式 / 火鍋</div>
-    <div class="chip" data-cuisine="甜品/烘焙">🧁 甜品 / 烘焙</div>
-    <div class="chip" data-cuisine="其他">🍴 其他</div>
+    <div class="chip" data-cuisine="港式">港式</div>
+    <div class="chip" data-cuisine="日式">日式</div>
+    <div class="chip" data-cuisine="韓式">韓式</div>
+    <div class="chip" data-cuisine="東南亞">東南亞</div>
+    <div class="chip" data-cuisine="印度">印度</div>
+    <div class="chip" data-cuisine="西式">西式</div>
+    <div class="chip" data-cuisine="Cafe">Cafe</div>
+    <div class="chip" data-cuisine="中式">中式</div>
+    <div class="chip" data-cuisine="火鍋">火鍋</div>
+    <div class="chip" data-cuisine="甜品">甜品</div>
+    <div class="chip" data-cuisine="其他">其他</div>
   </div>
 
   <div id="mapWrap">
@@ -589,6 +597,8 @@
     </div>
 
     <input type="hidden" id="editId" />
+    <input type="hidden" id="fLat" />
+    <input type="hidden" id="fLng" />
 
     <div class="field">
       <label>餐廳名稱 *</label>
@@ -600,16 +610,19 @@
 
     <div class="grid-2">
       <div class="field">
-        <label>餐廳種類</label>
+        <label>菜系</label>
         <select id="fCategory">
-          <option value="港式/茶記">🥢 港式 / 茶記</option>
-          <option value="日式">🍣 日式</option>
-          <option value="韓式">🥘 韓式</option>
-          <option value="泰式/東南亞">🌶️ 泰式 / 東南亞</option>
-          <option value="西式/Cafe">🍝 西式 / Cafe</option>
-          <option value="中式/火鍋">🍲 中式 / 火鍋</option>
-          <option value="甜品/烘焙">🧁 甜品 / 烘焙</option>
-          <option value="其他">🍴 其他</option>
+          <option value="港式">港式</option>
+          <option value="日式">日式</option>
+          <option value="韓式">韓式</option>
+          <option value="東南亞">東南亞</option>
+          <option value="印度">印度</option>
+          <option value="西式">西式</option>
+          <option value="Cafe">Cafe</option>
+          <option value="中式">中式</option>
+          <option value="火鍋">火鍋</option>
+          <option value="甜品">甜品</option>
+          <option value="其他">其他</option>
         </select>
       </div>
       <div class="field">
@@ -647,7 +660,7 @@
       <label>Google Map 地址（自動查詢填入，或由 Google Maps 複製貼上）</label>
       <div class="geo-row">
         <input type="text" id="fAddress" placeholder="例如：灣仔莊士敦道18號..." />
-        <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址/座標</button>
+        <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址</button>
       </div>
     </div>
 
@@ -660,22 +673,6 @@
         <label>必食招牌菜</label>
         <input type="text" id="fSignature" placeholder="例如：船麵、焦糖蛋撻" />
       </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="field">
-        <label>緯度 Lat</label>
-        <input type="number" step="any" id="fLat" placeholder="22.2819" />
-      </div>
-      <div class="field">
-        <label>經度 Lng</label>
-        <input type="number" step="any" id="fLng" placeholder="114.1589" />
-      </div>
-    </div>
-
-    <div class="field">
-      <label>來源網址（IG / OpenRice / Maps）</label>
-      <input type="url" id="fUrl" placeholder="https://..." />
     </div>
 
     <div class="field">
@@ -709,7 +706,7 @@
     </div>
 
     <div class="field">
-      <label>👭 誰去了（可多選）</label>
+      <label>👭 誰去了（可多選：娘娘、小晴子、May）</label>
       <div class="people-picker" id="peoplePicker">
         <button type="button" class="person-btn" data-person="娘娘">娘娘</button>
         <button type="button" class="person-btn" data-person="小晴子">小晴子</button>
@@ -747,20 +744,19 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v3";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v3";
+  const STORAGE_KEY = "somedate_restaurants_v5";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v5";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const SAMPLE_DATA = [
     {
       id: "rest-1",
-      name: "Hashtag B (銅鑼灣店)",
-      category: "甜品/烘焙",
+      name: "Hashtag B",
+      category: "甜品",
       region: "灣仔區",
       address: "銅鑼灣利園山道52-54號地下",
       hours: "08:00 - 21:00",
       signature: "拿破崙焦糖千層蛋撻",
-      url: "https://www.instagram.com/",
       lat: 22.2797,
       lng: 114.1847,
       note: "下午三點半出爐，通常要排15分鐘",
@@ -772,12 +768,11 @@
     {
       id: "rest-2",
       name: "泰麵",
-      category: "泰式/東南亞",
+      category: "東南亞",
       region: "灣仔區",
       address: "灣仔謝斐道151-153號地下",
       hours: "11:30 - 22:00",
       signature: "和牛船麵、炸豬皮",
-      url: "",
       lat: 22.2768,
       lng: 114.1722,
       note: "湯底濃郁，lunch hour 好多人",
@@ -852,6 +847,10 @@
 
       if (currentStatus === "UNVISITED" && p.visited) return false;
       if (currentStatus === "VISITED" && !p.visited) return false;
+      if (currentStatus.startsWith("PERSON:")) {
+        const personName = currentStatus.replace("PERSON:", "");
+        if (!p.visited || !(p.attendees || []).includes(personName)) return false;
+      }
       if (currentStatus === "NEARBY") {
         if (!userLocation) return false;
         const dist = getDistanceMeters(userLocation.lat, userLocation.lng, p.lat, p.lng);
@@ -889,11 +888,9 @@
               : null;
             const mins = dist !== null ? Math.max(1, Math.round(dist / 80)) : null;
 
-            const mapQuery = `${p.name} ${p.address || p.region || ""}`.trim();
-            const mapLink =
-              p.lat && p.lng
-                ? `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
-                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
+            // 改為用「店名」（加地區/地址輔助精準度）去 Google Maps 搜尋
+            const searchByNameQuery = [p.name, p.region, p.address].filter(Boolean).join(" ");
+            const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}`;
 
             let visitedReviewHTML = "";
             if (p.visited) {
@@ -932,8 +929,7 @@
                 ${p.note ? `<p class="card-note">${escapeHTML(p.note)}</p>` : ""}
                 <div class="card-actions">
                   <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                    <a href="${mapLink}" target="_blank" rel="noopener">🗺️ Google Map 搜尋</a>
-                    ${p.url ? `<a href="${escapeHTML(p.url)}" target="_blank" rel="noopener">🔗 餐廳連結</a>` : ""}
+                    <a href="${mapLink}" target="_blank" rel="noopener">🗺️ Google Map 搜尋店名</a>
                   </div>
                   <div style="display:flex; gap:6px;">
                     <button class="btn-ghost btn-sm" onclick="editPlace('${p.id}')">編輯</button>
@@ -983,12 +979,13 @@
     getFilteredPlaces().forEach((p) => {
       if (!p.lat || !p.lng) return;
       const statusTag = p.visited ? `✅ 已去 (${p.rating || "-"}★)` : "⬜ 未去食";
+      const searchByNameQuery = [p.name, p.region, p.address].filter(Boolean).join(" ");
       const marker = L.marker([p.lat, p.lng]).bindPopup(`
         <strong>${escapeHTML(p.name)}</strong> (${statusTag})<br/>
         ${escapeHTML(p.region)} · ${escapeHTML(p.category)}<br/>
         ${p.address ? `地址：${escapeHTML(p.address)}<br/>` : ""}
         ${p.hours ? `時間：${escapeHTML(p.hours)}<br/>` : ""}
-        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + " " + (p.address || p.region))}" target="_blank">打開 Google Maps</a>
+        <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}" target="_blank">Google Map 搜尋店名</a>
       `);
       marker.addTo(markersLayer);
       bounds.push([p.lat, p.lng]);
@@ -1141,14 +1138,12 @@
     document.getElementById("fAddress").value = p.address || "";
     document.getElementById("fHours").value = p.hours || "";
     document.getElementById("fSignature").value = p.signature || "";
-    document.getElementById("fUrl").value = p.url || "";
     document.getElementById("fLat").value = p.lat || "";
     document.getElementById("fLng").value = p.lng || "";
     document.getElementById("fNote").value = p.note || "";
     document.getElementById("addModal").classList.add("open");
   };
 
-  // 查詢地址同座標（OpenStreetMap Nominatim）
   async function lookupAddressAndCoords(autoSilent = false) {
     const name = document.getElementById("fName").value.trim();
     const region = document.getElementById("fRegion").value;
@@ -1171,12 +1166,12 @@
           document.getElementById("fAddress").value = hit.display_name;
         }
         btn.textContent = "✅ 已填入";
-        setTimeout(() => (btn.textContent = "🔍 查地址/座標"), 1800);
+        setTimeout(() => (btn.textContent = "🔍 查地址"), 1800);
         return true;
       }
       btn.textContent = prevText;
       if (!autoSilent) {
-        alert("自動查唔到地址/座標，你可以直接按隔離「🗺️ Google Map 搜尋店名」去查！");
+        alert("自動查唔到地址，你可以直接按上面「🗺️ Google Map 搜尋店名」去查！");
       }
       return false;
     } catch {
@@ -1188,7 +1183,6 @@
     }
   }
 
-  // 在 Google Maps 搜尋店名按鈕
   document.getElementById("gmapSearchBtn").addEventListener("click", () => {
     const name = document.getElementById("fName").value.trim();
     const region = document.getElementById("fRegion").value;
@@ -1197,15 +1191,9 @@
     window.open(url, "_blank", "noopener");
   });
 
-  // 貼文文字解析：自動抽店名、地區、營業時間，並自動查地址/座標
   async function parseRawInput(rawText) {
     const raw = (rawText || "").trim();
     if (!raw) return;
-
-    const urlMatch = raw.match(/https?:\/\/[^\s]+/i);
-    if (urlMatch) {
-      document.getElementById("fUrl").value = urlMatch[0];
-    }
 
     const districtMap = {
       "中環":"中西區","上環":"中西區","西營盤":"中西區","堅尼地城":"中西區","金鐘":"中西區","中西區":"中西區",
@@ -1237,7 +1225,6 @@
       }
     }
 
-    // 嘗試由文字提取營業時間（例如 12:00 - 22:00）
     const hoursMatch = raw.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*(\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}(?:\s*[,，/]\s*\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2})?)/i);
     if (hoursMatch && !document.getElementById("fHours").value.trim()) {
       document.getElementById("fHours").value = hoursMatch[1].trim();
@@ -1295,7 +1282,6 @@
       noteInput.value = restLines || textWithoutUrl;
     }
 
-    // 抽到餐廳名後自動查地址同座標
     if (nameInput.value.trim() && !document.getElementById("fAddress").value.trim()) {
       await lookupAddressAndCoords(true);
     }
@@ -1326,9 +1312,8 @@
       address: document.getElementById("fAddress").value.trim(),
       hours: document.getElementById("fHours").value.trim(),
       signature: document.getElementById("fSignature").value.trim(),
-      url: document.getElementById("fUrl").value.trim(),
-      lat: parseFloat(document.getElementById("fLat").value) || null,
-      lng: parseFloat(document.getElementById("fLng").value) || null,
+      lat: parseFloat(document.getElementById("fLat").value) || (existing ? existing.lat : null),
+      lng: parseFloat(document.getElementById("fLng").value) || (existing ? existing.lng : null),
       note: document.getElementById("fNote").value.trim(),
       visited: existing ? existing.visited : false,
       rating: existing ? existing.rating : null,
@@ -1388,7 +1373,7 @@
   function openAddModalWithPrefill(sharedText = "") {
     document.getElementById("modalTitle").textContent = "記低「遲啲食」餐廳";
     document.getElementById("editId").value = "";
-    ["pasteRaw", "fName", "fAddress", "fHours", "fSignature", "fUrl", "fLat", "fLng", "fNote"].forEach(
+    ["pasteRaw", "fName", "fAddress", "fHours", "fSignature", "fLat", "fLng", "fNote"].forEach(
       (id) => (document.getElementById(id).value = "")
     );
     if (sharedText) {
