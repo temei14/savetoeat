@@ -262,6 +262,12 @@
       font-weight: 500;
     }
 
+    .badge-main {
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-weight: 600;
+    }
+
     .badge-sig {
       background: var(--primary-soft);
       color: var(--primary);
@@ -521,7 +527,7 @@
   </div>
 
   <div class="search-box">
-    <input type="text" id="searchInput" placeholder="搜尋餐廳、菜式、地區或人物（例如：東南亞 灣仔、娘娘）..." />
+    <input type="text" id="searchInput" placeholder="搜尋餐廳、主打菜式、地區或人物（例如：東南亞 灣仔、娘娘）..." />
   </div>
 
   <!-- 狀態篩選列 -->
@@ -589,9 +595,9 @@
     </h2>
 
     <div class="field" style="background:#f8f7f4; padding:10px; border-radius:10px;">
-      <label>📋 貼上 IG / Threads 簡介或 Link（自動抽店名、地區及地址）</label>
+      <label>📋 貼上網站 Link / IG / Threads 簡介（自動抽店名、地址、地區及推介菜式）</label>
       <div class="geo-row">
-        <input type="text" id="pasteRaw" placeholder="貼上 Post 文字或網址..." />
+        <input type="text" id="pasteRaw" placeholder="貼上網站網址或 Post 文字..." />
         <button type="button" class="btn-ghost btn-sm" id="parseBtn">解析</button>
       </div>
     </div>
@@ -626,7 +632,7 @@
         </select>
       </div>
       <div class="field">
-        <label>地區（香港 18 區）</label>
+        <label>地區（香港 18 區 · 填地址自動更新）</label>
         <select id="fRegion">
           <optgroup label="香港島">
             <option value="中西區">中西區</option>
@@ -657,7 +663,7 @@
     </div>
 
     <div class="field">
-      <label>Google Map 地址（自動查詢填入，或由 Google Maps 複製貼上）</label>
+      <label>Google Map 地址（填寫或貼上後自動切換正確地區）</label>
       <div class="geo-row">
         <input type="text" id="fAddress" placeholder="例如：灣仔莊士敦道18號..." />
         <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址</button>
@@ -666,13 +672,18 @@
 
     <div class="grid-2">
       <div class="field">
+        <label>主打菜式（自動抓網站推介菜式）</label>
+        <input type="text" id="fMainDish" placeholder="例如：泰式船麵、焦糖蛋撻" />
+      </div>
+      <div class="field">
         <label>營業時間</label>
         <input type="text" id="fHours" placeholder="例如：11:30 - 22:00（逢三休息）" />
       </div>
-      <div class="field">
-        <label>必食招牌菜</label>
-        <input type="text" id="fSignature" placeholder="例如：船麵、焦糖蛋撻" />
-      </div>
+    </div>
+
+    <div class="field">
+      <label>必食招牌菜 / 其他推介</label>
+      <input type="text" id="fSignature" placeholder="例如：和牛船麵、炸豬皮" />
     </div>
 
     <div class="field">
@@ -744,9 +755,60 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v5";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v5";
+  const STORAGE_KEY = "somedate_restaurants_v6";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v6";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
+
+  // 支援中英文分區、屋苑/商場/港鐵站關鍵字對應香港 18 區
+  const DISTRICT_KEYWORDS = [
+    { region: "中西區", keys: ["中西區", "中環", "上環", "西營盤", "堅尼地城", "金鐘", "半山", "山頂", "石塘咀", "西環", "central", "sheung wan", "sai ying pun", "kennedy town", "admiralty", "mid-levels", "soho", "lan kwai fong", "蘭桂坊"] },
+    { region: "灣仔區", keys: ["灣仔區", "灣仔", "銅鑼灣", "天后", "大坑", "跑馬地", "渣甸山", "wan chai", "wanchai", "causeway bay", "tin hau", "tai hang", "happy valley"] },
+    { region: "東區", keys: ["東區", "北角", "炮台山", "鰂魚涌", "太古", "太古城", "西灣河", "筲箕灣", "柴灣", "小西灣", "杏花邨", "north point", "fortress hill", "quarry bay", "tai koo", "taikoo", "sai wan ho", "shau kei wan", "chai wan"] },
+    { region: "南區", keys: ["南區", "香港仔", "鴨脷洲", "赤柱", "黃竹坑", "數碼港", "淺水灣", "深水灣", "薄扶林", "華富", "aberdeen", "ap lei chau", "stanley", "wong chuk hang", "cyberport", "repulse bay", "pok fu lam"] },
+    { region: "油尖旺區", keys: ["油尖旺區", "油尖旺", "尖沙咀", "佐敦", "油麻地", "旺角", "太子", "大角咀", "奧運", "柯士甸", "西九龍", "tsim sha tsui", "jordan", "yau ma tei", "mong kok", "mongkok", "prince edward", "tai kok tsui", "olympic", "austin"] },
+    { region: "深水埗區", keys: ["深水埗區", "深水埗", "長沙灣", "荔枝角", "美孚", "石硤尾", "南昌", "sham shui po", "cheung sha wan", "lai chi kok", "mei foo", "shek kip mei", "nam cheong"] },
+    { region: "九龍城區", keys: ["九龍城區", "九龍城", "土瓜灣", "紅磡", "何文田", "啟德", "九龍塘", "黃埔", "馬頭圍", "kowloon city", "to kwa wan", "hung hom", "ho man tin", "kai tak", "kowloon tong", "whampoa"] },
+    { region: "黃大仙區", keys: ["黃大仙區", "黃大仙", "鑽石山", "新蒲崗", "慈雲山", "樂富", "彩虹", "牛池灣", "wong tai sin", "diamond hill", "san po kong", "tsz wan shan", "lok fu", "choi hung"] },
+    { region: "觀塘區", keys: ["觀塘區", "觀塘", "九龍灣", "牛頭角", "藍田", "油塘", "秀茂坪", "茶果嶺", "kwun tong", "kowloon bay", "ngau tau kok", "lam tin", "yau tong"] },
+    { region: "荃灣區", keys: ["荃灣區", "荃灣", "深井", "青龍頭", "馬灣", "梨木樹", "tsuen wan", "sham tseng", "ma wan"] },
+    { region: "葵青區", keys: ["葵青區", "葵涌", "葵芳", "葵興", "青衣", "荔景", "大窩口", "kwai chung", "kwai fong", "kwai hing", "tsing yi", "lai king"] },
+    { region: "沙田區", keys: ["沙田區", "沙田", "大圍", "火炭", "馬鞍山", "石門", "第一城", "烏溪沙", "sha tin", "shatin", "tai wai", "fo tan", "ma on shan", "shek mun"] },
+    { region: "大埔區", keys: ["大埔區", "大埔", "太和", "大埔墟", "白石角", "tai po", "tai wo"] },
+    { region: "北區", keys: ["北區", "粉嶺", "上水", "古洞", "沙頭角", "fanling", "sheung shui"] },
+    { region: "西貢區", keys: ["西貢區", "將軍澳", "西貢", "坑口", "寶琳", "調景嶺", "康城", "日出康城", "清水灣", "tseung kwan o", "sai kung", "hang hau", "po lam", "tiu keng leng", "lohas park"] },
+    { region: "屯門區", keys: ["屯門區", "屯門", "兆康", "藍地", "黃金海岸", "tuen mun", "siu hong"] },
+    { region: "元朗區", keys: ["元朗區", "元朗", "天水圍", "錦上路", "錦田", "洪水橋", "流浮山", "yuen long", "tin shui wai", "kam sheung road"] },
+    { region: "離島區", keys: ["離島區", "東涌", "長洲", "南丫島", "坪洲", "大嶼山", "愉景灣", "梅窩", "機場", "tung chung", "cheung chau", "lamma", "peng chau", "lantau", "discovery bay", "mui wo"] }
+  ];
+
+  function detectRegionFromText(text) {
+    const lower = (text || "").toLowerCase();
+    if (!lower.trim()) return "";
+    // 優先精準匹配「XX區」字眼
+    for (const item of DISTRICT_KEYWORDS) {
+      if (lower.includes(item.region.toLowerCase())) {
+        return item.region;
+      }
+    }
+    // 再匹配細分區／街道／英文地名
+    for (const item of DISTRICT_KEYWORDS) {
+      for (const kw of item.keys) {
+        if (lower.includes(kw.toLowerCase())) {
+          return item.region;
+        }
+      }
+    }
+    return "";
+  }
+
+  function syncRegionFromAddressInput() {
+    const addrVal = document.getElementById("fAddress").value.trim();
+    if (!addrVal) return;
+    const detected = detectRegionFromText(addrVal);
+    if (detected) {
+      document.getElementById("fRegion").value = detected;
+    }
+  }
 
   const SAMPLE_DATA = [
     {
@@ -755,8 +817,9 @@
       category: "甜品",
       region: "灣仔區",
       address: "銅鑼灣利園山道52-54號地下",
+      mainDish: "拿破崙焦糖千層蛋撻",
       hours: "08:00 - 21:00",
-      signature: "拿破崙焦糖千層蛋撻",
+      signature: "開心果千層蛋撻",
       lat: 22.2797,
       lng: 114.1847,
       note: "下午三點半出爐，通常要排15分鐘",
@@ -771,8 +834,9 @@
       category: "東南亞",
       region: "灣仔區",
       address: "灣仔謝斐道151-153號地下",
+      mainDish: "和牛船麵",
       hours: "11:30 - 22:00",
-      signature: "和牛船麵、炸豬皮",
+      signature: "炸豬皮、泰式奶茶",
       lat: 22.2768,
       lng: 114.1722,
       note: "湯底濃郁，lunch hour 好多人",
@@ -836,6 +900,7 @@
         p.region,
         p.category,
         p.address,
+        p.mainDish,
         p.hours,
         p.signature,
         p.note,
@@ -888,7 +953,6 @@
               : null;
             const mins = dist !== null ? Math.max(1, Math.round(dist / 80)) : null;
 
-            // 改為用「店名」（加地區/地址輔助精準度）去 Google Maps 搜尋
             const searchByNameQuery = [p.name, p.region, p.address].filter(Boolean).join(" ");
             const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}`;
 
@@ -915,6 +979,7 @@
                     <h3 class="place-name">${escapeHTML(p.name)}</h3>
                     <div class="badges">
                       <span class="badge">${escapeHTML(p.category)}</span>
+                      ${p.mainDish ? `<span class="badge badge-main">🍽️ 主打：${escapeHTML(p.mainDish)}</span>` : ""}
                       ${p.signature ? `<span class="badge badge-sig">★ 必食：${escapeHTML(p.signature)}</span>` : ""}
                       ${dist !== null ? `<span class="badge badge-dist">🚶 ${dist}m · 約 ${mins} 分鐘</span>` : ""}
                     </div>
@@ -983,8 +1048,8 @@
       const marker = L.marker([p.lat, p.lng]).bindPopup(`
         <strong>${escapeHTML(p.name)}</strong> (${statusTag})<br/>
         ${escapeHTML(p.region)} · ${escapeHTML(p.category)}<br/>
+        ${p.mainDish ? `主打：${escapeHTML(p.mainDish)}<br/>` : ""}
         ${p.address ? `地址：${escapeHTML(p.address)}<br/>` : ""}
-        ${p.hours ? `時間：${escapeHTML(p.hours)}<br/>` : ""}
         <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}" target="_blank">Google Map 搜尋店名</a>
       `);
       marker.addTo(markersLayer);
@@ -1037,8 +1102,9 @@
           nudges[p.id] = now;
           localStorage.setItem(NUDGE_KEY, JSON.stringify(nudges));
           const mins = Math.max(1, Math.round(dist / 80));
+          const highlightDish = p.mainDish || p.signature;
           document.getElementById("nearbyText").textContent =
-            `🍽️ 你就喺想食嘅「${p.name}」附近（約 ${mins} 分鐘步程）！${p.signature ? "必食：" + p.signature : ""}`;
+            `🍽️ 你就喺想食嘅「${p.name}」附近（約 ${mins} 分鐘步程）！${highlightDish ? "主打：" + highlightDish : ""}`;
           document.getElementById("nearbyBanner").style.display = "flex";
           break;
         }
@@ -1136,6 +1202,7 @@
     document.getElementById("fCategory").value = p.category;
     document.getElementById("fRegion").value = p.region;
     document.getElementById("fAddress").value = p.address || "";
+    document.getElementById("fMainDish").value = p.mainDish || "";
     document.getElementById("fHours").value = p.hours || "";
     document.getElementById("fSignature").value = p.signature || "";
     document.getElementById("fLat").value = p.lat || "";
@@ -1143,6 +1210,13 @@
     document.getElementById("fNote").value = p.note || "";
     document.getElementById("addModal").classList.add("open");
   };
+
+  // 監聽 Google Map 地址輸入或貼上，即時自動切換正確地區
+  document.getElementById("fAddress").addEventListener("input", syncRegionFromAddressInput);
+  document.getElementById("fAddress").addEventListener("change", syncRegionFromAddressInput);
+  document.getElementById("fAddress").addEventListener("paste", () => {
+    setTimeout(syncRegionFromAddressInput, 20);
+  });
 
   async function lookupAddressAndCoords(autoSilent = false) {
     const name = document.getElementById("fName").value.trim();
@@ -1165,6 +1239,7 @@
         if (!document.getElementById("fAddress").value.trim() && hit.display_name) {
           document.getElementById("fAddress").value = hit.display_name;
         }
+        syncRegionFromAddressInput();
         btn.textContent = "✅ 已填入";
         setTimeout(() => (btn.textContent = "🔍 查地址"), 1800);
         return true;
@@ -1191,99 +1266,244 @@
     window.open(url, "_blank", "noopener");
   });
 
+  async function fetchWebsiteText(url) {
+    if (/instagram\.com|facebook\.com|threads\.net|google\.com\/maps|maps\.app\.goo\.gl/i.test(url)) {
+      return "";
+    }
+    try {
+      const cleanUrl = url.replace(/^https?:\/\//i, "");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`https://r.jina.ai/http://${cleanUrl}`, {
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) return "";
+      const text = await res.text();
+      return (text || "").slice(0, 7000);
+    } catch {
+      return "";
+    }
+  }
+
+  function detectCategoryFromText(text) {
+    const t = (text || "").toLowerCase();
+    if (/火鍋|打邊爐|麻辣燙|壽喜燒|雞煲/.test(t)) return "火鍋";
+    if (/甜品|糖水|蛋撻|雪糕|gelato|蛋糕|布丁|梳乎厘|窩夫/.test(t)) return "甜品";
+    if (/cafe|咖啡|latte|espresso|手沖|brunch|打卡咖啡/.test(t)) return "Cafe";
+    if (/印度|咖喱|naan|烤餅|biryani|tandoori/.test(t)) return "印度";
+    if (/拉麵|壽司|刺身|丼|居酒屋|燒鳥|天婦羅|烏冬|日式/.test(t)) return "日式";
+    if (/韓式|炸雞|部隊鍋|烤肉|泡菜|五花肉|韓燒/.test(t)) return "韓式";
+    if (/泰國|泰式|船麵|冬蔭功|東南亞|越南|河粉|馬來|新加坡|海南雞/.test(t)) return "東南亞";
+    if (/茶餐廳|冰室|燒味|雲吞麵|車仔麵|港式|點心/.test(t)) return "港式";
+    if (/中菜|粵菜|酒樓|私房菜|小菜|中式/.test(t)) return "中式";
+    if (/意粉|pasta|牛扒|pizza|薄餅|漢堡|burger|西餐|西式/.test(t)) return "西式";
+    return "";
+  }
+
+  // 自動從網站內容或貼文中抽取「主打菜式」與「推介菜式」
+  function extractDishesFromText(text) {
+    const lines = (text || "")
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^#+\s*/, "").replace(/^[\-\*•\d\.]+\s*/, "").trim())
+      .filter(Boolean);
+
+    const candidates = [];
+
+    // 1. 優先匹配帶有「主打／招牌／必食／推介／推薦／名物」等標籤嘅句式
+    const labelRegex = /(?:主打菜式|主打|招牌菜|招牌|必食推介|必食|必點|人氣推介|推介菜式|推介|推薦|名物|signature|must[- ]?try)\s*[:：]\s*([^\n\r。！!？?]{2,55})/gi;
+    let m;
+    while ((m = labelRegex.exec(text || "")) !== null) {
+      const cleaned = m[1]
+        .replace(/[#@]\S+/g, "")
+        .replace(/\$\d+(?:\.\d+)?/g, "")
+        .trim();
+      if (cleaned && cleaned.length >= 2) {
+        candidates.push(cleaned);
+      }
+    }
+
+    // 2. 掃描每行有食物動詞或價錢（如「$88」、「HK$128」）附近嘅菜名
+    const dishKeywords = /(?:和牛|牛扒|意粉|拉麵|船麵|刺身分|壽司|丼|漢堡|蛋撻|窩夫|梳乎厘|咖喱|烤餅|炸雞|部隊鍋|烤肉|火鍋|雞煲|點心|燒味|雲吞麵|河粉|海南雞|冬蔭功|提拉米蘇|tiramisu|pasta|burger|ramen|latte|steak)/i;
+    for (const line of lines) {
+      if (line.length > 45 || /http|www\.|地址|營業時間|電話|訂座|follow|share/i.test(line)) continue;
+      const priceMatch = line.match(/^([^\$\n]{2,22}?)\s*(?:HK)?\$\s*\d+/i);
+      if (priceMatch) {
+        const dishName = priceMatch[1].replace(/[（\(].*?[）\)]/g, "").trim();
+        if (dishName.length >= 2 && dishName.length <= 20) {
+          candidates.push(dishName);
+        }
+      } else if (dishKeywords.test(line) && line.length <= 24) {
+        candidates.push(line);
+      }
+    }
+
+    // 去重並拆分成主打菜式（首 1-2 項）與必食招牌菜（其餘推介）
+    const unique = [];
+    for (const item of candidates) {
+      const parts = item.split(/[、,，／/]+/).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 25);
+      for (const p of parts) {
+        if (!unique.some((u) => u.includes(p) || p.includes(u))) {
+          unique.push(p);
+        }
+      }
+    }
+
+    return {
+      mainDish: unique.slice(0, 2).join("、"),
+      signature: unique.slice(2, 5).join("、")
+    };
+  }
+
+  function extractNameFromUrlSlug(url) {
+    try {
+      const u = new URL(url);
+      const parts = u.pathname.split("/").filter(Boolean);
+      const last = parts[parts.length - 1] || "";
+      if (!last || /^[p|reel|tv|stories]$/i.test(last) || /^[A-Za-z0-9_-]{8,}$/.test(last)) {
+        return "";
+      }
+      const decoded = decodeURIComponent(last)
+        .replace(/[-_]+/g, " ")
+        .replace(/\.(html?|php|aspx?)$/i, "")
+        .trim();
+      if (decoded.length >= 2 && decoded.length <= 35 && !/^\d+$/.test(decoded)) {
+        return decoded;
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
   async function parseRawInput(rawText) {
     const raw = (rawText || "").trim();
     if (!raw) return;
 
-    const districtMap = {
-      "中環":"中西區","上環":"中西區","西營盤":"中西區","堅尼地城":"中西區","金鐘":"中西區","中西區":"中西區",
-      "銅鑼灣":"灣仔區","天后":"灣仔區","大坑":"灣仔區","跑馬地":"灣仔區","灣仔":"灣仔區",
-      "北角":"東區","炮台山":"東區","鰂魚涌":"東區","太古":"東區","西灣河":"東區","筲箕灣":"東區","柴灣":"東區","東區":"東區",
-      "香港仔":"南區","鴨脷洲":"南區","赤柱":"南區","黃竹坑":"南區","數碼港":"南區","南區":"南區",
-      "尖沙咀":"油尖旺區","佐敦":"油尖旺區","油麻地":"油尖旺區","旺角":"油尖旺區","太子":"油尖旺區","大角咀":"油尖旺區","油尖旺":"油尖旺區",
-      "深水埗":"深水埗區","長沙灣":"深水埗區","荔枝角":"深水埗區","美孚":"深水埗區","深水埗區":"深水埗區",
-      "九龍城":"九龍城區","土瓜灣":"九龍城區","紅磡":"九龍城區","何文田":"九龍城區","啟德":"九龍城區","九龍城區":"九龍城區",
-      "黃大仙":"黃大仙區","鑽石山":"黃大仙區","新蒲崗":"黃大仙區","慈雲山":"黃大仙區","樂富":"黃大仙區","黃大仙區":"黃大仙區",
-      "觀塘":"觀塘區","九龍灣":"觀塘區","牛頭角":"觀塘區","藍田":"觀塘區","油塘":"觀塘區","觀塘區":"觀塘區",
-      "荃灣":"荃灣區","深井":"荃灣區","荃灣區":"荃灣區",
-      "葵涌":"葵青區","葵芳":"葵青區","青衣":"葵青區","葵青區":"葵青區",
-      "沙田":"沙田區","大圍":"沙田區","火炭":"沙田區","馬鞍山":"沙田區","沙田區":"沙田區",
-      "大埔":"大埔區","大埔區":"大埔區",
-      "粉嶺":"北區","上水":"北區","北區":"北區",
-      "將軍澳":"西貢區","西貢":"西貢區","坑口":"西貢區","寶琳":"西貢區","西貢區":"西貢區",
-      "屯門":"屯門區","屯門區":"屯門區",
-      "元朗":"元朗區","天水圍":"元朗區","元朗區":"元朗區",
-      "東涌":"離島區","長洲":"離島區","南丫島":"離島區","坪洲":"離島區","離島區":"離島區"
-    };
+    const parseBtn = document.getElementById("parseBtn");
+    const origBtnText = parseBtn ? parseBtn.textContent : "解析";
+    if (parseBtn) parseBtn.textContent = "分析中...";
 
-    let matchedDistrictKeyword = "";
-    for (const [k, v] of Object.entries(districtMap)) {
-      if (raw.includes(k)) {
-        document.getElementById("fRegion").value = v;
-        matchedDistrictKeyword = k;
-        break;
+    try {
+      const urlMatch = raw.match(/https?:\/\/[^\s]+/i);
+      const foundUrl = urlMatch ? urlMatch[0] : "";
+
+      let webText = "";
+      if (foundUrl) {
+        webText = await fetchWebsiteText(foundUrl);
       }
-    }
 
-    const hoursMatch = raw.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*(\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}(?:\s*[,，/]\s*\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2})?)/i);
-    if (hoursMatch && !document.getElementById("fHours").value.trim()) {
-      document.getElementById("fHours").value = hoursMatch[1].trim();
-    }
+      const combinedText = [raw, webText].filter(Boolean).join("\n");
 
-    const textWithoutUrl = raw.replace(/https?:\/\/[^\s]+/gi, " ").trim();
-    const lines = textWithoutUrl
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l && !l.startsWith("#"));
-
-    function cleanCandidateName(str) {
-      let s = (str || "").trim();
-      s = s.replace(/^(店名|餐廳|舖名|名稱|restaurant|shop|place)\s*[:：\-]\s*/i, "");
-      s = s.replace(/^📍\s*/, "");
-      s = s.replace(/@[a-zA-Z0-9._]+/g, "");
-      s = s.split(/\s*[·|｜／/—–-]\s*/)[0].trim();
-      if (matchedDistrictKeyword) {
-        s = s.replace(new RegExp(`^[\\(\\[（【]?${matchedDistrictKeyword}[\\)\\]）】]?\\s*`), "");
-        s = s.replace(new RegExp(`\\s*[\\(\\[（【]?${matchedDistrictKeyword}[\\)\\]）】]?$`), "");
+      // 自動判斷地區
+      const detectedRegion = detectRegionFromText(combinedText);
+      if (detectedRegion) {
+        document.getElementById("fRegion").value = detectedRegion;
       }
-      s = s.replace(/^[^\p{L}\p{N}(（]+|[^\p{L}\p{N})）!！?？]+$/gu, "").trim();
-      return s;
-    }
 
-    let extractedName = "";
-    for (const line of lines) {
-      if (/^(店名|餐廳|舖名|名稱)\s*[:：]/i.test(line) || line.includes("📍")) {
-        const candidate = cleanCandidateName(line);
-        if (candidate && candidate.length <= 40) {
-          extractedName = candidate;
-          break;
+      // 菜系自動判斷
+      const detectedCat = detectCategoryFromText(combinedText);
+      if (detectedCat) {
+        document.getElementById("fCategory").value = detectedCat;
+      }
+
+      // 營業時間自動提取
+      const hoursMatch = combinedText.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*(\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}(?:\s*[,，/]\s*\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2})?)/i);
+      if (hoursMatch && !document.getElementById("fHours").value.trim()) {
+        document.getElementById("fHours").value = hoursMatch[1].trim();
+      }
+
+      // 地址自動提取，並同步更新地區
+      if (!document.getElementById("fAddress").value.trim()) {
+        const addrLabelMatch = combinedText.match(/(?:地址|address)\s*[:：]\s*([^\n\r]{4,65})/i);
+        if (addrLabelMatch) {
+          document.getElementById("fAddress").value = addrLabelMatch[1].trim();
+          syncRegionFromAddressInput();
+        } else if (webText) {
+          const streetMatch = webText.match(/([^\n\r]{2,20}(?:道|街|路|徑|坊|圍|臺|里)[^\n\r]{1,25}(?:號|地下|地舖|樓|室|商場)[^\n\r]{0,15})/);
+          if (streetMatch) {
+            document.getElementById("fAddress").value = streetMatch[1].trim();
+            syncRegionFromAddressInput();
+          }
         }
       }
-    }
 
-    if (!extractedName && lines.length > 0) {
-      const firstLine = lines[0];
-      if (firstLine.length <= 45 && !/[。！!？?]$/.test(firstLine)) {
-        const candidate = cleanCandidateName(firstLine);
-        if (candidate && candidate.length <= 35) {
-          extractedName = candidate;
+      // 自動抽取網站／貼文推介的主打菜式與招牌菜
+      const dishes = extractDishesFromText(combinedText);
+      if (dishes.mainDish && !document.getElementById("fMainDish").value.trim()) {
+        document.getElementById("fMainDish").value = dishes.mainDish;
+      }
+      if (dishes.signature && !document.getElementById("fSignature").value.trim()) {
+        document.getElementById("fSignature").value = dishes.signature;
+      }
+
+      const textWithoutUrl = raw.replace(/https?:\/\/[^\s]+/gi, " ").trim();
+      const lines = textWithoutUrl
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith("#"));
+
+      function cleanCandidateName(str) {
+        let s = (str || "").trim();
+        s = s.replace(/^(店名|餐廳|舖名|名稱|restaurant|shop|place)\s*[:：\-]\s*/i, "");
+        s = s.replace(/^📍\s*/, "");
+        s = s.replace(/@[a-zA-Z0-9._]+/g, "");
+        s = s.split(/\s*[·|｜／/—–-]\s*/)[0].trim();
+        s = s.replace(/^[^\p{L}\p{N}(（]+|[^\p{L}\p{N})）!！?？]+$/gu, "").trim();
+        return s;
+      }
+
+      let extractedName = "";
+      for (const line of lines) {
+        if (/^(店名|餐廳|舖名|名稱)\s*[:：]/i.test(line) || line.includes("📍")) {
+          const candidate = cleanCandidateName(line);
+          if (candidate && candidate.length <= 40) {
+            extractedName = candidate;
+            break;
+          }
         }
       }
-    }
 
-    const nameInput = document.getElementById("fName");
-    if (extractedName && !nameInput.value.trim()) {
-      nameInput.value = extractedName;
-    }
+      if (!extractedName && lines.length > 0) {
+        const firstLine = lines[0];
+        if (firstLine.length <= 45 && !/[。！!？?]$/.test(firstLine)) {
+          const candidate = cleanCandidateName(firstLine);
+          if (candidate && candidate.length <= 35) {
+            extractedName = candidate;
+          }
+        }
+      }
 
-    const noteInput = document.getElementById("fNote");
-    if (!noteInput.value.trim()) {
-      const restLines = lines.slice(1).join("\n").trim();
-      noteInput.value = restLines || textWithoutUrl;
-    }
+      if (!extractedName && webText) {
+        const titleLine = webText
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^#+\s*/, "").trim())
+          .find((l) => l && l.length >= 2 && l.length <= 35 && !/403|404|error|access denied|just a moment/i.test(l));
+        if (titleLine) {
+          extractedName = cleanCandidateName(titleLine);
+        }
+      }
 
-    if (nameInput.value.trim() && !document.getElementById("fAddress").value.trim()) {
-      await lookupAddressAndCoords(true);
+      if (!extractedName && foundUrl) {
+        extractedName = extractNameFromUrlSlug(foundUrl);
+      }
+
+      const nameInput = document.getElementById("fName");
+      if (extractedName && !nameInput.value.trim()) {
+        nameInput.value = extractedName;
+      }
+
+      const noteInput = document.getElementById("fNote");
+      if (!noteInput.value.trim()) {
+        const restLines = lines.slice(1).join("\n").trim();
+        noteInput.value = restLines || textWithoutUrl;
+      }
+
+      if (nameInput.value.trim() && !document.getElementById("fAddress").value.trim()) {
+        await lookupAddressAndCoords(true);
+      }
+    } finally {
+      if (parseBtn) parseBtn.textContent = origBtnText;
     }
   }
 
@@ -1310,6 +1530,7 @@
       category: document.getElementById("fCategory").value,
       region: document.getElementById("fRegion").value,
       address: document.getElementById("fAddress").value.trim(),
+      mainDish: document.getElementById("fMainDish").value.trim(),
       hours: document.getElementById("fHours").value.trim(),
       signature: document.getElementById("fSignature").value.trim(),
       lat: parseFloat(document.getElementById("fLat").value) || (existing ? existing.lat : null),
@@ -1354,7 +1575,7 @@
     }
 
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    const summaryText = `🍽️ 今日去食：${pick.name}（${pick.region} · ${pick.category}）${pick.signature ? "\n★ 必食：" + pick.signature : ""}${pick.hours ? "\n🕒 時間：" + pick.hours : ""}`;
+    const summaryText = `🍽️ 今日去食：${pick.name}（${pick.region} · ${pick.category}）${pick.mainDish ? "\n🍽️ 主打：" + pick.mainDish : ""}${pick.signature ? "\n★ 必食：" + pick.signature : ""}${pick.hours ? "\n🕒 時間：" + pick.hours : ""}`;
 
     document.getElementById("planOutput").innerHTML = `
       <div class="planner-result">
@@ -1373,7 +1594,7 @@
   function openAddModalWithPrefill(sharedText = "") {
     document.getElementById("modalTitle").textContent = "記低「遲啲食」餐廳";
     document.getElementById("editId").value = "";
-    ["pasteRaw", "fName", "fAddress", "fHours", "fSignature", "fLat", "fLng", "fNote"].forEach(
+    ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fSignature", "fLat", "fLng", "fNote"].forEach(
       (id) => (document.getElementById(id).value = "")
     );
     if (sharedText) {
