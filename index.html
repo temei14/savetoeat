@@ -790,8 +790,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v12";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v12";
+  const STORAGE_KEY = "somedate_restaurants_v13";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v13";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const REGION_FALLBACK_COORDS = {
@@ -880,7 +880,6 @@
     }
 
     const slots = [];
-    // 支援 11:30 - 22:00、11:30–22:00、上午11:30至下午10:00 等寫法
     const rangeRegex = /(?:(上午|下午|am|pm)\s*)?(\d{1,2}[:.]\d{2})\s*[-~–—至到]\s*(?:(上午|下午|am|pm)\s*)?(\d{1,2}[:.]\d{2})/gi;
     let match;
     while ((match = rangeRegex.exec(txt)) !== null) {
@@ -939,26 +938,42 @@
 
   function hasBookingKeyword(text) {
     const t = (text || "").toLowerCase();
-    if (!t) return false;
-    const negative = /(?:不設訂座|暫不接受訂座|walk-?in only|不接受預約|冇訂座|不提供訂座)/i.test(t);
-    const positive = /(?:可訂座|提供訂座|接受訂座|網上訂座|立即訂座|訂座|訂位|預約|book a table|reservations?|reserve|opentable|inline\.app|chope|訂餐座)/i.test(t);
-    return positive && !negative;
+    if (!t.trim()) return false;
+
+    // 明確寫明不設訂座／只限walk-in先判為不可訂座
+    const explicitNoBooking = /(?:不設訂座|不提供訂座|暫不接受訂座|不接受訂座|不接受預約|walk-?in\s*only|no\s*reservations?|冇訂座|唔book得|不設預約)/i.test(t);
+    if (explicitNoBooking) return false;
+
+    const bookingKeywords = /(?:可訂座|提供訂座|接受訂座|網上訂座|立即訂座|訂座|訂位|預約|預訂|book\s*a\s*table|book\s*now|reservations?|reserve|opentable|inline\.app|inline|chope|oddle|eatigo|sevenrooms|訂餐座)/i;
+    return bookingKeywords.test(t);
   }
 
   async function fetchOpenRiceSnippet(name, region) {
-    const q = [name, region, "OpenRice 香港"].filter(Boolean).join(" ").trim();
-    if (!q) return "";
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      const url = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      if (!res.ok) return "";
-      return (await res.text() || "").slice(0, 5000);
-    } catch {
-      return "";
+    const cleanName = (name || "").trim();
+    if (!cleanName) return "";
+
+    const queries = [
+      `site:openrice.com/zh/hongkong ${cleanName} ${region || ""} 訂座`,
+      `openrice ${cleanName} ${region || ""} 訂座 預約`
+    ];
+
+    for (const q of queries) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const url = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+        const body = (await res.text() || "").slice(0, 8000);
+        if (body && /openrice/i.test(body)) {
+          return body;
+        }
+      } catch {
+        // 單次逾時或網絡波動時繼續試下一個查詢
+      }
     }
+    return "";
   }
 
   async function determineBookingStatus(gmapText, name, region) {
@@ -1490,7 +1505,6 @@
     const priceEl = document.getElementById("fAvgPrice");
     const bookingEl = document.getElementById("fBooking");
 
-    // 1. 營業時間（簡化處理）
     if (!hoursEl.dataset.manual) {
       const extractedHours = extractHoursFromText(sourceText);
       if (extractedHours) {
@@ -1498,7 +1512,6 @@
       }
     }
 
-    // 2. 平均每人消費額（只填抽到嘅實際資料，唔用假估價覆蓋）
     if (!priceEl.dataset.manual) {
       const extractedPrice = extractAvgPriceFromText(sourceText);
       if (extractedPrice) {
@@ -1506,11 +1519,12 @@
       }
     }
 
-    // 3. 同時檢查 Google Map 與 Open Rice 訂座功能
-    if (!bookingEl.dataset.manual && name) {
-      bookingEl.value = await determineBookingStatus(sourceText, name, region);
-    } else if (!bookingEl.dataset.manual && !bookingEl.value.trim()) {
-      bookingEl.value = hasBookingKeyword(sourceText) ? "Google Map可訂座" : "未見訂座";
+    if (!bookingEl.dataset.manual) {
+      const detectedBooking = await determineBookingStatus(sourceText, name, region);
+      // 只有當偵測到可訂座，或者目前未有較明確可訂座結果時先更新
+      if (detectedBooking !== "未見訂座" || !bookingEl.value.trim()) {
+        bookingEl.value = detectedBooking;
+      }
     }
   }
 
