@@ -603,8 +603,6 @@
     </div>
 
     <input type="hidden" id="editId" />
-    <input type="hidden" id="fLat" />
-    <input type="hidden" id="fLng" />
 
     <div class="field">
       <label>餐廳名稱 *</label>
@@ -663,10 +661,21 @@
     </div>
 
     <div class="field">
-      <label>Google Map 地址（填寫或貼上後自動切換正確地區）</label>
+      <label>Google Map 地址（填寫後自動更新地區與緯度）</label>
       <div class="geo-row">
         <input type="text" id="fAddress" placeholder="例如：灣仔莊士敦道18號..." />
         <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址</button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label>緯度 (Lat · 填地址自動填入)</label>
+        <input type="number" step="any" id="fLat" placeholder="例如：22.2775" />
+      </div>
+      <div class="field">
+        <label>經度 (Lng · 填地址自動填入)</label>
+        <input type="number" step="any" id="fLng" placeholder="例如：114.1757" />
       </div>
     </div>
 
@@ -755,8 +764,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v7";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v7";
+  const STORAGE_KEY = "somedate_restaurants_v8";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v8";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const REGION_FALLBACK_COORDS = {
@@ -1243,17 +1252,11 @@
     document.getElementById("fMainDish").value = p.mainDish || "";
     document.getElementById("fHours").value = p.hours || "";
     document.getElementById("fSignature").value = p.signature || "";
-    document.getElementById("fLat").value = p.lat || "";
-    document.getElementById("fLng").value = p.lng || "";
+    document.getElementById("fLat").value = p.lat ?? "";
+    document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
     document.getElementById("addModal").classList.add("open");
   };
-
-  document.getElementById("fAddress").addEventListener("input", syncRegionFromAddressInput);
-  document.getElementById("fAddress").addEventListener("change", syncRegionFromAddressInput);
-  document.getElementById("fAddress").addEventListener("paste", () => {
-    setTimeout(syncRegionFromAddressInput, 20);
-  });
 
   async function queryNominatim(queryText) {
     try {
@@ -1298,6 +1301,33 @@
 
     return REGION_FALLBACK_COORDS[region] || { lat: 22.3027, lng: 114.1772 };
   }
+
+  async function autoFillLatLngFromAddress() {
+    syncRegionFromAddressInput();
+    const name = document.getElementById("fName").value.trim();
+    const address = document.getElementById("fAddress").value.trim();
+    const region = document.getElementById("fRegion").value;
+    if (!address && !name) return;
+
+    const coords = await resolveCoords({ name, address, region });
+    if (coords) {
+      document.getElementById("fLat").value = coords.lat;
+      document.getElementById("fLng").value = coords.lng;
+    }
+  }
+
+  let addressAutoTimer = null;
+  document.getElementById("fAddress").addEventListener("input", () => {
+    syncRegionFromAddressInput();
+    clearTimeout(addressAutoTimer);
+    addressAutoTimer = setTimeout(() => {
+      autoFillLatLngFromAddress();
+    }, 500);
+  });
+  document.getElementById("fAddress").addEventListener("change", autoFillLatLngFromAddress);
+  document.getElementById("fAddress").addEventListener("paste", () => {
+    setTimeout(autoFillLatLngFromAddress, 60);
+  });
 
   async function lookupAddressAndCoords(autoSilent = false) {
     const name = document.getElementById("fName").value.trim();
@@ -1604,6 +1634,9 @@
       lng = resolved.lng;
     }
 
+    const finalLat = Number.isNaN(lat) ? (existing && !Number.isNaN(parseFloat(existing.lat)) ? parseFloat(existing.lat) : 22.3027) : lat;
+    const finalLng = Number.isNaN(lng) ? (existing && !Number.isNaN(parseFloat(existing.lng)) ? parseFloat(existing.lng) : 114.1772) : lng;
+
     const item = {
       id: editId || Date.now().toString(),
       name,
@@ -1613,8 +1646,8 @@
       mainDish: document.getElementById("fMainDish").value.trim(),
       hours: document.getElementById("fHours").value.trim(),
       signature: document.getElementById("fSignature").value.trim(),
-      lat: Number.isNaN(lat) ? (existing ? existing.lat : 22.3027) : lat,
-      lng: Number.isNaN(lng) ? (existing ? existing.lng : 114.1772) : lng,
+      lat: finalLat,
+      lng: finalLng,
       note: document.getElementById("fNote").value.trim(),
       visited: existing ? existing.visited : false,
       rating: existing ? existing.rating : null,
