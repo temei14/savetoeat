@@ -268,9 +268,16 @@
       font-weight: 600;
     }
 
-    .badge-sig {
-      background: var(--primary-soft);
-      color: var(--primary);
+    .badge-price {
+      background: var(--gold-soft);
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    .badge-booking {
+      background: var(--purple-soft);
+      color: var(--purple);
+      font-weight: 600;
     }
 
     .badge-dist {
@@ -530,11 +537,9 @@
     <input type="text" id="searchInput" placeholder="搜尋餐廳、主打菜式、地區或人物（例如：東南亞 灣仔、娘娘）..." />
   </div>
 
-  <!-- 狀態篩選列 -->
+  <!-- 狀態篩選列（已移除「未去食」及「已經去食」） -->
   <div class="filter-row" id="statusChips">
     <div class="chip status-active" data-status="ALL">全部狀態</div>
-    <div class="chip" data-status="UNVISITED">⬜ 未去食</div>
-    <div class="chip" data-status="VISITED">✅ 已經去食</div>
     <div class="chip" data-status="PERSON:娘娘">👑 娘娘已吃</div>
     <div class="chip" data-status="PERSON:小晴子">🌸 小晴子已吃</div>
     <div class="chip" data-status="PERSON:May">✨ May已吃</div>
@@ -595,7 +600,7 @@
     </h2>
 
     <div class="field" style="background:#f8f7f4; padding:10px; border-radius:10px;">
-      <label>📋 貼上網站 Link / IG / Threads 簡介（自動抽店名、地址、地區及推介菜式）</label>
+      <label>📋 貼上網站 Link / IG / Threads 簡介（自動抽店名、地址、地區、推介菜式及消費資訊）</label>
       <div class="geo-row">
         <input type="text" id="pasteRaw" placeholder="貼上網站網址或 Post 文字..." />
         <button type="button" class="btn-ghost btn-sm" id="parseBtn">解析</button>
@@ -685,14 +690,23 @@
         <input type="text" id="fMainDish" placeholder="例如：泰式船麵、焦糖蛋撻" />
       </div>
       <div class="field">
-        <label>營業時間</label>
-        <input type="text" id="fHours" placeholder="例如：11:30 - 22:00（逢三休息）" />
+        <label>營業時間（自動簡化）</label>
+        <input type="text" id="fHours" placeholder="例如：11:30 - 22:00" />
       </div>
     </div>
 
-    <div class="field">
-      <label>必食招牌菜 / 其他推介</label>
-      <input type="text" id="fSignature" placeholder="例如：和牛船麵、炸豬皮" />
+    <div class="grid-2">
+      <div class="field">
+        <label>平均每人消費額</label>
+        <input type="text" id="fAvgPrice" placeholder="例如：$100 - $200" />
+      </div>
+      <div class="field">
+        <label>訂座功能</label>
+        <select id="fBooking">
+          <option value="未見訂座">未見訂座</option>
+          <option value="有訂座">有訂座</option>
+        </select>
+      </div>
     </div>
 
     <div class="field">
@@ -740,7 +754,7 @@
     </div>
 
     <div style="display:flex; gap:10px;">
-      <button type="button" class="btn-ghost" id="unvisitBtn" style="flex:1; color:#c93b2b; display:none;">轉回未去</button>
+      <button type="button" class="btn-ghost" id="unvisitBtn" style="flex:1; color:#c93b2b; display:none;">清除打卡</button>
       <button type="button" class="btn-primary" id="saveVisitBtn" style="flex:2; padding:12px;">儲存打卡記錄</button>
     </div>
   </div>
@@ -754,7 +768,7 @@
       <button class="btn-ghost btn-sm" id="closePlannerBtn">✕</button>
     </h2>
     <div class="field">
-      <label>揀地區（從未去食嘅餐廳入面隨機抽）</label>
+      <label>揀地區（從餐廳清單入面隨機抽）</label>
       <select id="planRegion"></select>
     </div>
     <button type="button" class="btn-primary" style="width:100%;" id="generatePlanBtn">🎰 幫我抽一間餐廳</button>
@@ -764,8 +778,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v8";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v8";
+  const STORAGE_KEY = "somedate_restaurants_v9";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v9";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const REGION_FALLBACK_COORDS = {
@@ -837,6 +851,62 @@
     }
   }
 
+  // 將繁複或每日不同嘅營業時間簡化，唔直接 copy 冗長文字
+  function simplifyHours(rawHoursText) {
+    const txt = (rawHoursText || "").trim();
+    if (!txt) return "";
+
+    const slots = [];
+    const rangeRegex = /(\d{1,2}:\d{2})\s*[-~–—至到]\s*(\d{1,2}:\d{2})/g;
+    let match;
+    while ((match = rangeRegex.exec(txt)) !== null) {
+      const start = match[1].padStart(5, "0");
+      const end = match[2].padStart(5, "0");
+      const pair = `${start} - ${end}`;
+      if (!slots.includes(pair)) {
+        slots.push(pair);
+      }
+    }
+
+    if (slots.length === 0) {
+      return txt.replace(/\s+/g, " ").slice(0, 30);
+    }
+
+    // 同一時段重複出現喺多日，簡化為單一時段
+    if (slots.length === 1) {
+      return slots[0];
+    }
+
+    // 最多保留頭兩個唔同時段，避免長篇羅列
+    return slots.slice(0, 2).join(" / ");
+  }
+
+  function extractAvgPriceFromText(text) {
+    const src = text || "";
+    const patterns = [
+      /(?:人均|平均每人消費|每人平均|平均消費|每位|per person|avg\.?\s*price|price per person)\s*[:：約為]?\s*((?:HK\$|\$|MOP\$|¥|￥)?\s*\d+(?:,\d{3})*(?:\s*[-~–—至到]\s*(?:HK\$|\$|MOP\$|¥|￥)?\s*\d+(?:,\d{3})*)?)/i,
+      /((?:HK\$|\$)\s*\d{2,4}\s*[-~–—至到]\s*(?:HK\$|\$)\s*\d{2,4})\s*(?:\/人|每人|人均)?/i
+    ];
+
+    for (const pat of patterns) {
+      const m = src.match(pat);
+      if (m && m[1]) {
+        const val = m[1].trim().replace(/\s+/g, "");
+        return val.startsWith("$") || val.startsWith("HK$") ? val : `$${val.replace(/^[^\d]+/, "")}`;
+      }
+    }
+    return "";
+  }
+
+  function detectBookingFromText(text) {
+    const t = (text || "").toLowerCase();
+    if (/(?:可訂座|提供訂座|接受訂座|網上訂座|立即訂座|訂位|預約|book a table|reservations?|reserve)/i.test(t) &&
+        !/(?:不設訂座|暫不接受訂座|walk-?in only|不接受預約|冇訂座)/i.test(t)) {
+      return "有訂座";
+    }
+    return "未見訂座";
+  }
+
   const SAMPLE_DATA = [
     {
       id: "rest-1",
@@ -846,7 +916,8 @@
       address: "銅鑼灣利園山道52-54號地下",
       mainDish: "拿破崙焦糖千層蛋撻",
       hours: "08:00 - 21:00",
-      signature: "開心果千層蛋撻",
+      avgPrice: "$50 - $100",
+      booking: "未見訂座",
       lat: 22.2797,
       lng: 114.1847,
       note: "下午三點半出爐，通常要排15分鐘",
@@ -863,7 +934,8 @@
       address: "灣仔謝斐道151-153號地下",
       mainDish: "和牛船麵",
       hours: "11:30 - 22:00",
-      signature: "炸豬皮、泰式奶茶",
+      avgPrice: "$100 - $200",
+      booking: "有訂座",
       lat: 22.2768,
       lng: 114.1722,
       note: "湯底濃郁，lunch hour 好多人",
@@ -930,7 +1002,8 @@
         p.address,
         p.mainDish,
         p.hours,
-        p.signature,
+        p.avgPrice,
+        p.booking,
         p.note,
         p.reviewNote,
         ...(p.attendees || [])
@@ -938,11 +1011,9 @@
 
       if (!tokens.every((t) => searchable.includes(t))) return false;
 
-      if (currentStatus === "UNVISITED" && p.visited) return false;
-      if (currentStatus === "VISITED" && !p.visited) return false;
       if (currentStatus.startsWith("PERSON:")) {
         const personName = currentStatus.replace("PERSON:", "");
-        if (!p.visited || !(p.attendees || []).includes(personName)) return false;
+        if (!(p.attendees || []).includes(personName)) return false;
       }
       if (currentStatus === "NEARBY") {
         if (!userLocation) return false;
@@ -984,8 +1055,9 @@
             const searchByNameQuery = [p.name, p.region, p.address].filter(Boolean).join(" ");
             const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}`;
 
+            const hasVisitRecord = Boolean(p.visited || (p.attendees && p.attendees.length > 0) || p.reviewNote);
             let visitedReviewHTML = "";
-            if (p.visited) {
+            if (hasVisitRecord) {
               const stars = p.rating ? `${"★".repeat(p.rating)}${"☆".repeat(5 - p.rating)} (${p.rating}/5)` : "未評分";
               const peopleStr = (p.attendees && p.attendees.length > 0) ? p.attendees.join("、") : "未選擇人物";
               visitedReviewHTML = `
@@ -1001,19 +1073,20 @@
             }
 
             return `
-              <article class="card ${p.visited ? "visited" : ""}">
+              <article class="card ${hasVisitRecord ? "visited" : ""}">
                 <div class="card-top">
                   <div>
                     <h3 class="place-name">${escapeHTML(p.name)}</h3>
                     <div class="badges">
                       <span class="badge">${escapeHTML(p.category)}</span>
                       ${p.mainDish ? `<span class="badge badge-main">🍽️ 主打：${escapeHTML(p.mainDish)}</span>` : ""}
-                      ${p.signature ? `<span class="badge badge-sig">★ 必食：${escapeHTML(p.signature)}</span>` : ""}
+                      ${p.avgPrice ? `<span class="badge badge-price">💰 人均：${escapeHTML(p.avgPrice)}</span>` : ""}
+                      ${p.booking ? `<span class="badge badge-booking">📅 ${escapeHTML(p.booking)}</span>` : ""}
                       ${dist !== null ? `<span class="badge badge-dist">🚶 ${dist}m · 約 ${mins} 分鐘</span>` : ""}
                     </div>
                   </div>
-                  <button class="${p.visited ? "btn-visited" : "btn-ghost"} btn-sm" onclick="openVisitModal('${p.id}')">
-                    ${p.visited ? "✅ 已去食" : "⬜ 未去"}
+                  <button class="${hasVisitRecord ? "btn-visited" : "btn-ghost"} btn-sm" onclick="openVisitModal('${p.id}')">
+                    ${hasVisitRecord ? "✅ 已打卡" : "打卡"}
                   </button>
                 </div>
                 ${p.address ? `<div class="info-line">📍 地址：${escapeHTML(p.address)}</div>` : ""}
@@ -1078,16 +1151,13 @@
       const lng = parseFloat(p.lng);
       if (Number.isNaN(lat) || Number.isNaN(lng)) return;
 
-      const statusTag = p.visited
-        ? `✅ 已去 (${p.rating || "-"}★${(p.attendees && p.attendees.length) ? " · " + p.attendees.join("、") : ""})`
-        : "⬜ 未去食";
       const searchByNameQuery = [p.name, p.region, p.address].filter(Boolean).join(" ");
-
       const marker = L.marker([lat, lng]).bindPopup(`
         <strong>${escapeHTML(p.name)}</strong><br/>
-        <span style="font-size:12px;">${escapeHTML(statusTag)}</span><br/>
         <span style="font-size:12px;">${escapeHTML(p.region)} · ${escapeHTML(p.category)}</span><br/>
         ${p.mainDish ? `<span style="font-size:12px;">主打：${escapeHTML(p.mainDish)}</span><br/>` : ""}
+        ${p.avgPrice ? `<span style="font-size:12px;">人均：${escapeHTML(p.avgPrice)}</span><br/>` : ""}
+        ${p.booking ? `<span style="font-size:12px;">訂座：${escapeHTML(p.booking)}</span><br/>` : ""}
         ${p.address ? `<span style="font-size:12px;">地址：${escapeHTML(p.address)}</span><br/>` : ""}
         <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}" target="_blank" rel="noopener">Google Map 搜尋店名</a>
       `);
@@ -1144,16 +1214,15 @@
     const oneWeek = 7 * 86400000;
 
     for (const p of places) {
-      if (p.visited || !p.lat || !p.lng) continue;
+      if (!p.lat || !p.lng) continue;
       const dist = getDistanceMeters(userLocation.lat, userLocation.lng, p.lat, p.lng);
       if (dist !== null && dist <= 600) {
         if (!nudges[p.id] || now - nudges[p.id] > oneWeek) {
           nudges[p.id] = now;
           localStorage.setItem(NUDGE_KEY, JSON.stringify(nudges));
           const mins = Math.max(1, Math.round(dist / 80));
-          const highlightDish = p.mainDish || p.signature;
           document.getElementById("nearbyText").textContent =
-            `🍽️ 你就喺想食嘅「${p.name}」附近（約 ${mins} 分鐘步程）！${highlightDish ? "主打：" + highlightDish : ""}`;
+            `🍽️ 你就喺「${p.name}」附近（約 ${mins} 分鐘步程）！${p.mainDish ? "主打：" + p.mainDish : ""}`;
           document.getElementById("nearbyBanner").style.display = "flex";
           break;
         }
@@ -1179,7 +1248,8 @@
       btn.classList.toggle("selected", currentAttendees.includes(btn.dataset.person));
     });
 
-    document.getElementById("unvisitBtn").style.display = p.visited ? "block" : "none";
+    const hasRecord = Boolean(p.visited || currentAttendees.length > 0 || p.reviewNote);
+    document.getElementById("unvisitBtn").style.display = hasRecord ? "block" : "none";
     document.getElementById("visitModal").classList.add("open");
   };
 
@@ -1251,7 +1321,8 @@
     document.getElementById("fAddress").value = p.address || "";
     document.getElementById("fMainDish").value = p.mainDish || "";
     document.getElementById("fHours").value = p.hours || "";
-    document.getElementById("fSignature").value = p.signature || "";
+    document.getElementById("fAvgPrice").value = p.avgPrice || "";
+    document.getElementById("fBooking").value = p.booking || "未見訂座";
     document.getElementById("fLat").value = p.lat ?? "";
     document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
@@ -1373,7 +1444,7 @@
   });
 
   async function fetchWebsiteText(url) {
-    if (/instagram\.com|facebook\.com|threads\.net|google\.com\/maps|maps\.app\.goo\.gl/i.test(url)) {
+    if (/instagram\.com|facebook\.com|threads\.net|maps\.app\.goo\.gl/i.test(url)) {
       return "";
     }
     try {
@@ -1407,54 +1478,38 @@
     return "";
   }
 
-  function extractDishesFromText(text) {
+  function extractMainDishFromText(text) {
     const lines = (text || "")
       .split(/\r?\n/)
       .map((l) => l.replace(/^#+\s*/, "").replace(/^[\-\*•\d\.]+\s*/, "").trim())
       .filter(Boolean);
 
     const candidates = [];
-
-    const labelRegex = /(?:主打菜式|主打|招牌菜|招牌|必食推介|必食|必點|人氣推介|推介菜式|推介|推薦|名物|signature|must[- ]?try)\s*[:：]\s*([^\n\r。！!？?]{2,55})/gi;
+    const labelRegex = /(?:主打菜式|主打|招牌菜|招牌|必食推介|必食|必點|人氣推介|推介菜式|推介|推薦|名物|signature|must[- ]?try)\s*[:：]\s*([^\n\r。！!？?]{2,50})/gi;
     let m;
     while ((m = labelRegex.exec(text || "")) !== null) {
-      const cleaned = m[1]
-        .replace(/[#@]\S+/g, "")
-        .replace(/\$\d+(?:\.\d+)?/g, "")
-        .trim();
-      if (cleaned && cleaned.length >= 2) {
-        candidates.push(cleaned);
-      }
+      const cleaned = m[1].replace(/[#@]\S+/g, "").replace(/\$\d+(?:\.\d+)?/g, "").trim();
+      if (cleaned && cleaned.length >= 2) candidates.push(cleaned);
     }
 
-    const dishKeywords = /(?:和牛|牛扒|意粉|拉麵|船麵|刺身分|壽司|丼|漢堡|蛋撻|窩夫|梳乎厘|咖喱|烤餅|炸雞|部隊鍋|烤肉|火鍋|雞煲|點心|燒味|雲吞麵|河粉|海南雞|冬蔭功|提拉米蘇|tiramisu|pasta|burger|ramen|latte|steak)/i;
+    const dishKeywords = /(?:和牛|牛扒|意粉|拉麵|船麵|刺身|壽司|丼|漢堡|蛋撻|窩夫|梳乎厘|咖喱|烤餅|炸雞|部隊鍋|烤肉|火鍋|雞煲|點心|燒味|雲吞麵|河粉|海南雞|冬蔭功|提拉米蘇|tiramisu|pasta|burger|ramen|latte|steak)/i;
     for (const line of lines) {
-      if (line.length > 45 || /http|www\.|地址|營業時間|電話|訂座|follow|share/i.test(line)) continue;
-      const priceMatch = line.match(/^([^\$\n]{2,22}?)\s*(?:HK)?\$\s*\d+/i);
-      if (priceMatch) {
-        const dishName = priceMatch[1].replace(/[（\(].*?[）\)]/g, "").trim();
-        if (dishName.length >= 2 && dishName.length <= 20) {
-          candidates.push(dishName);
-        }
-      } else if (dishKeywords.test(line) && line.length <= 24) {
+      if (line.length > 40 || /http|www\.|地址|營業時間|電話|訂座|follow|share/i.test(line)) continue;
+      if (dishKeywords.test(line) && line.length <= 24) {
         candidates.push(line);
       }
     }
 
     const unique = [];
     for (const item of candidates) {
-      const parts = item.split(/[、,，／/]+/).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 25);
+      const parts = item.split(/[、,，／/]+/).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 22);
       for (const p of parts) {
         if (!unique.some((u) => u.includes(p) || p.includes(u))) {
           unique.push(p);
         }
       }
     }
-
-    return {
-      mainDish: unique.slice(0, 2).join("、"),
-      signature: unique.slice(2, 5).join("、")
-    };
+    return unique.slice(0, 2).join("、");
   }
 
   function extractNameFromUrlSlug(url) {
@@ -1507,11 +1562,27 @@
         document.getElementById("fCategory").value = detectedCat;
       }
 
-      const hoursMatch = combinedText.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*(\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}(?:\s*[,，/]\s*\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2})?)/i);
+      // 營業時間提取並簡化
+      const hoursMatch = combinedText.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*([^\n\r]{5,80}?\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}[^\n\r]{0,30})/i);
       if (hoursMatch && !document.getElementById("fHours").value.trim()) {
-        document.getElementById("fHours").value = hoursMatch[1].trim();
+        document.getElementById("fHours").value = simplifyHours(hoursMatch[1]);
+      } else if (!document.getElementById("fHours").value.trim()) {
+        const plainRange = combinedText.match(/\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}/);
+        if (plainRange) {
+          document.getElementById("fHours").value = simplifyHours(plainRange[0]);
+        }
       }
 
+      // 平均每人消費額
+      const avgPrice = extractAvgPriceFromText(combinedText);
+      if (avgPrice && !document.getElementById("fAvgPrice").value.trim()) {
+        document.getElementById("fAvgPrice").value = avgPrice;
+      }
+
+      // 訂座功能
+      document.getElementById("fBooking").value = detectBookingFromText(combinedText);
+
+      // 地址與自動分區
       if (!document.getElementById("fAddress").value.trim()) {
         const addrLabelMatch = combinedText.match(/(?:地址|address)\s*[:：]\s*([^\n\r]{4,65})/i);
         if (addrLabelMatch) {
@@ -1526,12 +1597,10 @@
         }
       }
 
-      const dishes = extractDishesFromText(combinedText);
-      if (dishes.mainDish && !document.getElementById("fMainDish").value.trim()) {
-        document.getElementById("fMainDish").value = dishes.mainDish;
-      }
-      if (dishes.signature && !document.getElementById("fSignature").value.trim()) {
-        document.getElementById("fSignature").value = dishes.signature;
+      // 主打菜式
+      const mainDish = extractMainDishFromText(combinedText);
+      if (mainDish && !document.getElementById("fMainDish").value.trim()) {
+        document.getElementById("fMainDish").value = mainDish;
       }
 
       const textWithoutUrl = raw.replace(/https?:\/\/[^\s]+/gi, " ").trim();
@@ -1636,6 +1705,7 @@
 
     const finalLat = Number.isNaN(lat) ? (existing && !Number.isNaN(parseFloat(existing.lat)) ? parseFloat(existing.lat) : 22.3027) : lat;
     const finalLng = Number.isNaN(lng) ? (existing && !Number.isNaN(parseFloat(existing.lng)) ? parseFloat(existing.lng) : 114.1772) : lng;
+    const simplifiedHours = simplifyHours(document.getElementById("fHours").value.trim());
 
     const item = {
       id: editId || Date.now().toString(),
@@ -1644,8 +1714,9 @@
       region,
       address,
       mainDish: document.getElementById("fMainDish").value.trim(),
-      hours: document.getElementById("fHours").value.trim(),
-      signature: document.getElementById("fSignature").value.trim(),
+      hours: simplifiedHours,
+      avgPrice: document.getElementById("fAvgPrice").value.trim(),
+      booking: document.getElementById("fBooking").value || "未見訂座",
       lat: finalLat,
       lng: finalLng,
       note: document.getElementById("fNote").value.trim(),
@@ -1667,27 +1738,27 @@
   });
 
   function openPlanner() {
-    const regions = [...new Set(places.filter((p) => !p.visited).map((p) => p.region))];
+    const regions = [...new Set(places.map((p) => p.region))];
     const select = document.getElementById("planRegion");
     select.innerHTML = regions.length
-      ? `<option value="ALL">全部地區（未去食）</option>` +
+      ? `<option value="ALL">全部地區</option>` +
         regions.map((r) => `<option value="${escapeHTML(r)}">${escapeHTML(r)}</option>`).join("")
-      : `<option value="">全部餐廳都去晒啦！</option>`;
+      : `<option value="">暫時未有餐廳</option>`;
     document.getElementById("planOutput").innerHTML = "";
     document.getElementById("plannerModal").classList.add("open");
   }
 
   document.getElementById("generatePlanBtn").addEventListener("click", () => {
     const region = document.getElementById("planRegion").value;
-    const pool = places.filter((p) => !p.visited && (region === "ALL" || p.region === region));
+    const pool = places.filter((p) => region === "ALL" || p.region === region);
 
     if (pool.length === 0) {
-      document.getElementById("planOutput").innerHTML = `<p style="color:var(--muted);">暫時未有未去食嘅餐廳。</p>`;
+      document.getElementById("planOutput").innerHTML = `<p style="color:var(--muted);">暫時未有餐廳可以抽。</p>`;
       return;
     }
 
     const pick = pool[Math.floor(Math.random() * pool.length)];
-    const summaryText = `🍽️ 今日去食：${pick.name}（${pick.region} · ${pick.category}）${pick.mainDish ? "\n🍽️ 主打：" + pick.mainDish : ""}${pick.signature ? "\n★ 必食：" + pick.signature : ""}${pick.hours ? "\n🕒 時間：" + pick.hours : ""}`;
+    const summaryText = `🍽️ 今日去食：${pick.name}（${pick.region} · ${pick.category}）${pick.mainDish ? "\n🍽️ 主打：" + pick.mainDish : ""}${pick.avgPrice ? "\n💰 人均：" + pick.avgPrice : ""}${pick.booking ? "\n📅 " + pick.booking : ""}${pick.hours ? "\n🕒 時間：" + pick.hours : ""}`;
 
     document.getElementById("planOutput").innerHTML = `
       <div class="planner-result">
@@ -1706,9 +1777,10 @@
   function openAddModalWithPrefill(sharedText = "") {
     document.getElementById("modalTitle").textContent = "記低「遲啲食」餐廳";
     document.getElementById("editId").value = "";
-    ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fSignature", "fLat", "fLng", "fNote"].forEach(
+    ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fAvgPrice", "fLat", "fLng", "fNote"].forEach(
       (id) => (document.getElementById(id).value = "")
     );
+    document.getElementById("fBooking").value = "未見訂座";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
       parseRawInput(sharedText);
