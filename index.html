@@ -118,12 +118,29 @@
       color: var(--green);
       border-radius: 12px;
       padding: 10px 14px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       font-size: 0.88rem;
       display: none;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+    }
+
+    /* 剪貼簿授權提示條（當 iOS Safari 阻擋自動讀取時顯示） */
+    .clip-hint-banner {
+      background: var(--primary-soft);
+      border: 1px solid #ffc9bc;
+      color: var(--primary);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
     }
 
     .search-box {
@@ -393,7 +410,6 @@
       gap: 8px;
     }
 
-    /* 星星評分選擇器 */
     .star-picker {
       display: flex;
       gap: 8px;
@@ -415,7 +431,6 @@
       border-color: #f0c36d;
     }
 
-    /* 人物多選按鈕 */
     .people-picker {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -445,6 +460,17 @@
       margin-top: 12px;
     }
 
+    .detected-url-box {
+      background: #f8f7f4;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      word-break: break-all;
+      margin-bottom: 14px;
+    }
+
     .empty {
       text-align: center;
       padding: 42px 16px;
@@ -468,18 +494,21 @@
 </header>
 
 <div class="container">
-  <!-- 附近餐廳提示 -->
+  <!-- 當 iOS Safari 阻擋純自動讀取剪貼簿時，輕觸即可觸發檢查 -->
+  <div class="clip-hint-banner" id="clipHintBanner">
+    <span>📋 啱啱複製咗餐廳連結？撳一下即刻讀取</span>
+    <span>→</span>
+  </div>
+
   <div class="nearby-banner" id="nearbyBanner">
     <span id="nearbyText"></span>
     <button class="btn-sm btn-ghost" onclick="this.parentElement.style.display='none'">知道</button>
   </div>
 
-  <!-- 搜尋列 -->
   <div class="search-box">
     <input type="text" id="searchInput" placeholder="搜尋餐廳、菜式、地區或人物（例如：泰式 灣仔、娘娘）..." />
   </div>
 
-  <!-- 第一排：是否已經去食 / 附近狀態篩選 -->
   <div class="filter-row" id="statusChips">
     <div class="chip status-active" data-status="ALL">全部狀態</div>
     <div class="chip" data-status="UNVISITED">⬜ 未去食</div>
@@ -487,7 +516,6 @@
     <div class="chip" data-status="NEARBY">🚶 1km 內</div>
   </div>
 
-  <!-- 第二排：餐廳種類分類篩選 -->
   <div class="filter-row" id="cuisineChips">
     <div class="chip active" data-cuisine="ALL">全部菜系</div>
     <div class="chip" data-cuisine="港式/茶記">🥢 港式 / 茶記</div>
@@ -500,21 +528,34 @@
     <div class="chip" data-cuisine="其他">🍴 其他</div>
   </div>
 
-  <!-- 地圖模式 -->
   <div id="mapWrap">
     <div id="map"></div>
   </div>
 
-  <!-- 清單模式 -->
   <main id="listWrap"></main>
 </div>
 
-<!-- 底部導航（已移除備份功能） -->
 <nav class="bottom-nav">
   <button class="nav-item active" data-tab="list">📋 餐廳清單</button>
   <button class="nav-item" data-tab="map">🗺️ 美食地圖</button>
   <button class="nav-item" data-tab="planner">🎲 今日食乜</button>
 </nav>
+
+<!-- 剪貼簿偵測到網址時彈出詢問 Modal -->
+<div class="modal-backdrop" id="clipConfirmModal">
+  <div class="modal">
+    <h2>
+      <span>🔗 偵測到剪貼簿網址</span>
+      <button class="btn-ghost btn-sm" id="closeClipConfirmBtn">✕</button>
+    </h2>
+    <p style="margin:0 0 10px; font-size:0.94rem;">你啱啱複製咗以下網址，係咪想記低呢間餐廳？</p>
+    <div class="detected-url-box" id="detectedUrlText"></div>
+    <div class="grid-2">
+      <button type="button" class="btn-ghost" id="ignoreClipBtn" style="padding:12px;">唔使住</button>
+      <button type="button" class="btn-primary" id="acceptClipBtn" style="padding:12px;">✅ 記低餐廳</button>
+    </div>
+  </div>
+</div>
 
 <!-- 新增 / 編輯餐廳 Modal -->
 <div class="modal-backdrop" id="addModal">
@@ -618,7 +659,7 @@
   </div>
 </div>
 
-<!-- 打卡食評 Modal（按下「去過了」或「修改食評」時彈出） -->
+<!-- 打卡食評 Modal -->
 <div class="modal-backdrop" id="visitModal">
   <div class="modal">
     <h2>
@@ -649,7 +690,7 @@
     </div>
 
     <div class="field">
-      <label>💬 食後感備註（可選填，會附加喺備註度）</label>
+      <label>💬 食後感備註（可選填）</label>
       <textarea id="visitComment" rows="2" placeholder="邊樣好食、下次會唔會再返轉頭..."></textarea>
     </div>
 
@@ -680,6 +721,7 @@
 <script>
   const STORAGE_KEY = "somedate_restaurants_v2";
   const NUDGE_KEY = "somedate_restaurants_nudges_v2";
+  const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const SAMPLE_DATA = [
     {
@@ -736,6 +778,7 @@
   let map = null;
   let markersLayer = null;
   let selectedRating = 5;
+  let pendingClipboardText = "";
 
   function loadPlaces() {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -832,7 +875,6 @@
                 ? `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
                 : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}`;
 
-            // 只有「已經去過」先會顯示評分同邊個去咗
             let visitedReviewHTML = "";
             if (p.visited) {
               const stars = p.rating ? `${"★".repeat(p.rating)}${"☆".repeat(5 - p.rating)} (${p.rating}/5)` : "未評分";
@@ -984,7 +1026,6 @@
     }
   }
 
-  // 打開「去過了」打卡食評視窗
   window.openVisitModal = function (id) {
     const p = places.find((item) => item.id === id);
     if (!p) return;
@@ -993,25 +1034,20 @@
     document.getElementById("visitModalTitle").textContent = `✅ 打卡：${p.name}`;
     document.getElementById("visitComment").value = p.reviewNote || "";
 
-    // 設定評分
     selectedRating = p.rating || 5;
     document.querySelectorAll("#starPicker .star-btn").forEach((btn) => {
       btn.classList.toggle("selected", parseInt(btn.dataset.rating, 10) === selectedRating);
     });
 
-    // 設定出席人物（娘娘、小晴子、May）
     const currentAttendees = p.attendees || [];
     document.querySelectorAll("#peoplePicker .person-btn").forEach((btn) => {
       btn.classList.toggle("selected", currentAttendees.includes(btn.dataset.person));
     });
 
-    // 如果本身已經係去過，顯示「轉回未去」掣
     document.getElementById("unvisitBtn").style.display = p.visited ? "block" : "none";
-
     document.getElementById("visitModal").classList.add("open");
   };
 
-  // 星星選擇互動
   document.getElementById("starPicker").addEventListener("click", (e) => {
     const btn = e.target.closest(".star-btn");
     if (!btn) return;
@@ -1021,14 +1057,12 @@
     });
   });
 
-  // 人物多選互動
   document.getElementById("peoplePicker").addEventListener("click", (e) => {
     const btn = e.target.closest(".person-btn");
     if (!btn) return;
     btn.classList.toggle("selected");
   });
 
-  // 儲存打卡食評
   document.getElementById("saveVisitBtn").addEventListener("click", () => {
     const id = document.getElementById("visitPlaceId").value;
     const attendees = Array.from(document.querySelectorAll("#peoplePicker .person-btn.selected"))
@@ -1043,15 +1077,322 @@
 
     places = places.map((p) =>
       p.id === id
-        ? {
-            ...p,
-            visited: true,
-            rating: selectedRating,
-            attendees,
-            reviewNote
-          }
+        ? { ...p, visited: true, rating: selectedRating, attendees, reviewNote }
         : p
     );
 
     savePlaces();
-    document.getElementById
+    document.getElementById("visitModal").classList.remove("open");
+    renderList();
+    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+  });
+
+  document.getElementById("unvisitBtn").addEventListener("click", () => {
+    const id = document.getElementById("visitPlaceId").value;
+    places = places.map((p) =>
+      p.id === id
+        ? { ...p, visited: false, rating: null, attendees: [], reviewNote: "" }
+        : p
+    );
+    savePlaces();
+    document.getElementById("visitModal").classList.remove("open");
+    renderList();
+    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+  });
+
+  window.deletePlace = function (id) {
+    if (!confirm("確定刪除呢間餐廳？")) return;
+    places = places.filter((p) => p.id !== id);
+    savePlaces();
+    renderList();
+  };
+
+  window.editPlace = function (id) {
+    const p = places.find((item) => item.id === id);
+    if (!p) return;
+    document.getElementById("modalTitle").textContent = "編輯餐廳資料";
+    document.getElementById("editId").value = p.id;
+    document.getElementById("fName").value = p.name;
+    document.getElementById("fCategory").value = p.category;
+    document.getElementById("fRegion").value = p.region;
+    document.getElementById("fSignature").value = p.signature || "";
+    document.getElementById("fUrl").value = p.url || "";
+    document.getElementById("fLat").value = p.lat || "";
+    document.getElementById("fLng").value = p.lng || "";
+    document.getElementById("fNote").value = p.note || "";
+    document.getElementById("addModal").classList.add("open");
+  };
+
+  function parseRawInput(rawText) {
+    const raw = (rawText || "").trim();
+    if (!raw) return;
+
+    const urlMatch = raw.match(/https?:\/\/[^\s]+/);
+    if (urlMatch) document.getElementById("fUrl").value = urlMatch[0];
+
+    const districtMap = {
+      "中環":"中西區","上環":"中西區","西營盤":"中西區","堅尼地城":"中西區","中西區":"中西區",
+      "銅鑼灣":"灣仔區","天后":"灣仔區","大坑":"灣仔區","灣仔":"灣仔區",
+      "北角":"東區","炮台山":"東區","鰂魚涌":"東區","太古":"東區","西灣河":"東區","筲箕灣":"東區","柴灣":"東區",
+      "香港仔":"南區","鴨脷洲":"南區","赤柱":"南區","黃竹坑":"南區",
+      "尖沙咀":"油尖旺區","佐敦":"油尖旺區","油麻地":"油尖旺區","旺角":"油尖旺區","太子":"油尖旺區","大角咀":"油尖旺區",
+      "深水埗":"深水埗區","長沙灣":"深水埗區","荔枝角":"深水埗區",
+      "九龍城":"九龍城區","土瓜灣":"九龍城區","紅磡":"九龍城區","何文田":"九龍城區",
+      "黃大仙":"黃大仙區","鑽石山":"黃大仙區","新蒲崗":"黃大仙區","慈雲山":"黃大仙區",
+      "觀塘":"觀塘區","九龍灣":"觀塘區","牛頭角":"觀塘區","藍田":"觀塘區",
+      "荃灣":"荃灣區","葵涌":"葵青區","葵芳":"葵青區","青衣":"葵青區",
+      "沙田":"沙田區","大圍":"沙田區","火炭":"沙田區","馬鞍山":"沙田區",
+      "大埔":"大埔區","粉嶺":"北區","上水":"北區",
+      "將軍澳":"西貢區","西貢":"西貢區","坑口":"西貢區","寶琳":"西貢區",
+      "屯門":"屯門區","元朗":"元朗區","天水圍":"元朗區",
+      "東涌":"離島區","長洲":"離島區","南丫島":"離島區"
+    };
+
+    for (const [k, v] of Object.entries(districtMap)) {
+      if (raw.includes(k)) {
+        document.getElementById("fRegion").value = v;
+        break;
+      }
+    }
+
+    const cleanText = raw.replace(/https?:\/\/[^\s]+/g, "").trim();
+    if (cleanText && !document.getElementById("fNote").value) {
+      document.getElementById("fNote").value = cleanText;
+    }
+  }
+
+  document.getElementById("parseBtn").addEventListener("click", () => {
+    parseRawInput(document.getElementById("pasteRaw").value);
+  });
+
+  document.getElementById("geocodeBtn").addEventListener("click", async () => {
+    const name = document.getElementById("fName").value.trim();
+    const region = document.getElementById("fRegion").value;
+    if (!name) {
+      alert("請先輸入餐廳名稱！");
+      return;
+    }
+    const btn = document.getElementById("geocodeBtn");
+    btn.textContent = "搜尋中...";
+    try {
+      const q = encodeURIComponent(`${name} ${region} 香港`);
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
+      const data = await res.json();
+      if (data && data.length > 0) {
+        document.getElementById("fLat").value = parseFloat(data[0].lat).toFixed(5);
+        document.getElementById("fLng").value = parseFloat(data[0].lon).toFixed(5);
+        btn.textContent = "✅ 已搵到";
+      } else {
+        btn.textContent = "🔍 搵座標";
+        alert("自動搵唔到精確座標，你可以直接儲存，或者由 Google Maps 複製座標貼入去。");
+      }
+    } catch {
+      btn.textContent = "🔍 搵座標";
+      alert("搜尋座標時發生錯誤，請稍後再試。");
+    }
+  });
+
+  document.getElementById("savePlaceBtn").addEventListener("click", () => {
+    const name = document.getElementById("fName").value.trim();
+    if (!name) {
+      alert("請輸入餐廳名稱！");
+      return;
+    }
+    const editId = document.getElementById("editId").value;
+    const existing = editId ? places.find((p) => p.id === editId) : null;
+
+    const item = {
+      id: editId || Date.now().toString(),
+      name,
+      category: document.getElementById("fCategory").value,
+      region: document.getElementById("fRegion").value,
+      signature: document.getElementById("fSignature").value.trim(),
+      url: document.getElementById("fUrl").value.trim(),
+      lat: parseFloat(document.getElementById("fLat").value) || null,
+      lng: parseFloat(document.getElementById("fLng").value) || null,
+      note: document.getElementById("fNote").value.trim(),
+      visited: existing ? existing.visited : false,
+      rating: existing ? existing.rating : null,
+      attendees: existing ? existing.attendees : [],
+      reviewNote: existing ? existing.reviewNote : ""
+    };
+
+    if (editId) {
+      places = places.map((p) => (p.id === editId ? item : p));
+    } else {
+      places.unshift(item);
+    }
+
+    savePlaces();
+    document.getElementById("addModal").classList.remove("open");
+    renderList();
+    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+  });
+
+  function openPlanner() {
+    const regions = [...new Set(places.filter((p) => !p.visited).map((p) => p.region))];
+    const select = document.getElementById("planRegion");
+    select.innerHTML = regions.length
+      ? `<option value="ALL">全部地區（未去食）</option>` +
+        regions.map((r) => `<option value="${escapeHTML(r)}">${escapeHTML(r)}</option>`).join("")
+      : `<option value="">全部餐廳都去晒啦！</option>`;
+    document.getElementById("planOutput").innerHTML = "";
+    document.getElementById("plannerModal").classList.add("open");
+  }
+
+  document.getElementById("generatePlanBtn").addEventListener("click", () => {
+    const region = document.getElementById("planRegion").value;
+    const pool = places.filter((p) => !p.visited && (region === "ALL" || p.region === region));
+
+    if (pool.length === 0) {
+      document.getElementById("planOutput").innerHTML = `<p style="color:var(--muted);">暫時未有未去食嘅餐廳。</p>`;
+      return;
+    }
+
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const summaryText = `🍽️ 今日去食：${pick.name}（${pick.region} · ${pick.category}）${pick.signature ? "\n★ 必食：" + pick.signature : ""}`;
+
+    document.getElementById("planOutput").innerHTML = `
+      <div class="planner-result">
+        <strong>✨ 抽中呢間：</strong>
+        <p style="white-space:pre-wrap; margin:8px 0;">${escapeHTML(summaryText)}</p>
+        <button type="button" class="btn-ghost btn-sm" id="copyPlanBtn" style="width:100%;">📋 複製貼去群組問 娘娘 / 小晴子 / May</button>
+      </div>
+    `;
+
+    document.getElementById("copyPlanBtn").onclick = () => {
+      navigator.clipboard.writeText(summaryText);
+      alert("已複製，可以貼去 WhatsApp！");
+    };
+  });
+
+  function openAddModalWithPrefill(sharedText = "") {
+    document.getElementById("modalTitle").textContent = "記低「遲啲食」餐廳";
+    document.getElementById("editId").value = "";
+    ["pasteRaw", "fName", "fSignature", "fUrl", "fLat", "fLng", "fNote"].forEach(
+      (id) => (document.getElementById(id).value = "")
+    );
+    if (sharedText) {
+      document.getElementById("pasteRaw").value = sharedText;
+      parseRawInput(sharedText);
+    }
+    document.getElementById("addModal").classList.add("open");
+  }
+
+  // 自動檢查剪貼簿是否包含網址
+  async function checkClipboardForUrl(isUserGesture = false) {
+    if (!navigator.clipboard || !navigator.clipboard.readText) return;
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      document.getElementById("clipHintBanner").style.display = "none";
+
+      if (!text) return;
+
+      // 檢查是否網址（或者包含 http:// 或 https:// 連結，排除自己個網站）
+      const urlMatch = text.match(/https?:\/\/[^\s]+/i);
+      if (!urlMatch) return;
+
+      const foundUrl = urlMatch[0];
+      if (foundUrl.includes(window.location.hostname)) return;
+
+      // 避免同一條網址重複彈窗問
+      const lastClip = sessionStorage.getItem(LAST_CLIP_KEY);
+      if (lastClip === foundUrl && !isUserGesture) return;
+
+      sessionStorage.setItem(LAST_CLIP_KEY, foundUrl);
+      pendingClipboardText = text;
+      document.getElementById("detectedUrlText").textContent = foundUrl;
+      document.getElementById("clipConfirmModal").classList.add("open");
+    } catch (err) {
+      // iOS Safari 喺未有用戶點擊前會拒絕自動讀取剪貼簿，顯示一鍵讀取提示條
+      document.getElementById("clipHintBanner").style.display = "flex";
+    }
+  }
+
+  // 剪貼簿確認彈窗按鈕
+  document.getElementById("acceptClipBtn").addEventListener("click", () => {
+    document.getElementById("clipConfirmModal").classList.remove("open");
+    openAddModalWithPrefill(pendingClipboardText);
+  });
+
+  document.getElementById("ignoreClipBtn").addEventListener("click", () => {
+    document.getElementById("clipConfirmModal").classList.remove("open");
+  });
+
+  document.getElementById("closeClipConfirmBtn").addEventListener("click", () => {
+    document.getElementById("clipConfirmModal").classList.remove("open");
+  });
+
+  document.getElementById("clipHintBanner").addEventListener("click", () => {
+    checkClipboardForUrl(true);
+  });
+
+  document.getElementById("openAddBtn").addEventListener("click", () => openAddModalWithPrefill());
+  document.getElementById("closeAddBtn").onclick = () => document.getElementById("addModal").classList.remove("open");
+  document.getElementById("closeVisitBtn").onclick = () => document.getElementById("visitModal").classList.remove("open");
+  document.getElementById("closePlannerBtn").onclick = () => document.getElementById("plannerModal").classList.remove("open");
+  document.getElementById("locateBtn").onclick = locateUser;
+
+  document.getElementById("searchInput").addEventListener("input", () => {
+    renderList();
+    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+  });
+
+  document.getElementById("statusChips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    document.querySelectorAll("#statusChips .chip").forEach((c) => c.classList.remove("status-active"));
+    chip.classList.add("status-active");
+    currentStatus = chip.dataset.status;
+    if (currentStatus === "NEARBY" && !userLocation) locateUser();
+    renderList();
+    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+  });
+
+  document.getElementById("cuisineChips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    document.querySelectorAll("#cuisineChips .chip").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+    currentCuisine = chip.dataset.cuisine;
+    renderList();
+    if (document.getElementById("mapWrap").style.display === "block") renderMap();
+  });
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.tab;
+      if (tab === "planner") {
+        openPlanner();
+        return;
+      }
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      if (tab === "map") {
+        document.getElementById("mapWrap").style.display = "block";
+        document.getElementById("listWrap").style.display = "none";
+        renderMap();
+      } else {
+        document.getElementById("mapWrap").style.display = "none";
+        document.getElementById("listWrap").style.display = "block";
+        renderList();
+      }
+    });
+  });
+
+  // 頁面載入及從背景切回前台時自動檢查剪貼簿
+  window.addEventListener("load", () => {
+    checkClipboardForUrl(false);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      checkClipboardForUrl(false);
+    }
+  });
+
+  renderList();
+</script>
+</body>
+</html>
