@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>遲啲去 · Somedate Web</title>
-  <!-- Leaflet 地圖 CSS -->
+  <title>遲啲食 · 餐廳清單</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -17,8 +16,10 @@
       --primary-soft: #fff0ec;
       --green: #248a3d;
       --green-soft: #eaf7ed;
-      --amber: #b25000;
-      --amber-soft: #fff4e5;
+      --gold: #b87a00;
+      --gold-soft: #fff8e6;
+      --purple: #6b3fa0;
+      --purple-soft: #f4effa;
     }
 
     * { box-sizing: border-box; }
@@ -31,7 +32,6 @@
       padding-bottom: 84px;
     }
 
-    /* 頂部欄 */
     header {
       position: sticky;
       top: 0;
@@ -94,6 +94,12 @@
       color: var(--text);
     }
 
+    .btn-visited {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid #bce3c5;
+    }
+
     .btn-sm {
       padding: 5px 10px;
       font-size: 0.78rem;
@@ -106,7 +112,6 @@
       padding: 14px 16px;
     }
 
-    /* 附近提示橫幅 */
     .nearby-banner {
       background: var(--green-soft);
       border: 1px solid #bce3c5;
@@ -121,7 +126,6 @@
       gap: 10px;
     }
 
-    /* 搜尋同篩選 */
     .search-box {
       display: flex;
       gap: 8px;
@@ -139,15 +143,15 @@
       color: var(--text);
     }
 
-    .filter-chips {
+    .filter-row {
       display: flex;
       gap: 6px;
       overflow-x: auto;
-      padding-bottom: 8px;
-      margin-bottom: 12px;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
       scrollbar-width: none;
     }
-    .filter-chips::-webkit-scrollbar { display: none; }
+    .filter-row::-webkit-scrollbar { display: none; }
 
     .chip {
       white-space: nowrap;
@@ -166,9 +170,14 @@
       color: #fff;
     }
 
-    /* 地圖容器 */
+    .chip.status-active {
+      background: var(--primary);
+      color: #fff;
+    }
+
     #mapWrap {
       display: none;
+      margin-top: 10px;
       margin-bottom: 16px;
       border-radius: 14px;
       overflow: hidden;
@@ -179,7 +188,6 @@
 
     #map { width: 100%; height: 100%; }
 
-    /* 卡片列表 */
     .group-title {
       font-size: 0.88rem;
       font-weight: 700;
@@ -198,7 +206,7 @@
     }
 
     .card.visited {
-      opacity: 0.62;
+      border-left: 4px solid var(--green);
     }
 
     .card-top {
@@ -209,7 +217,7 @@
     }
 
     .place-name {
-      margin: 0 0 4px;
+      margin: 0 0 6px;
       font-size: 1.05rem;
       font-weight: 700;
     }
@@ -235,16 +243,47 @@
       color: var(--primary);
     }
 
-    .badge-deadline {
-      background: var(--amber-soft);
-      color: var(--amber);
-      font-weight: 600;
-    }
-
     .badge-dist {
       background: var(--green-soft);
       color: var(--green);
       font-weight: 600;
+    }
+
+    .review-box {
+      background: #f8f9fa;
+      border: 1px solid #ececef;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin: 8px 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.84rem;
+    }
+
+    .review-tags {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rating-pill {
+      background: var(--gold-soft);
+      color: var(--gold);
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .people-pill {
+      background: var(--purple-soft);
+      color: var(--purple);
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
     }
 
     .card-note {
@@ -270,7 +309,6 @@
       font-weight: 600;
     }
 
-    /* 底部導航欄 */
     nav.bottom-nav {
       position: fixed;
       bottom: 0;
@@ -288,19 +326,18 @@
     .nav-item {
       background: none;
       color: var(--muted);
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 2px;
-      padding: 4px 12px;
+      padding: 4px 16px;
     }
 
     .nav-item.active {
       color: var(--primary);
     }
 
-    /* 彈窗 Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -316,7 +353,7 @@
     .modal {
       background: #fff;
       width: 100%;
-      max-width: 600px;
+      max-width: 560px;
       max-height: 90vh;
       overflow-y: auto;
       border-radius: 20px 20px 0 0;
@@ -336,13 +373,13 @@
       align-items: center;
     }
 
-    .field { margin-bottom: 12px; }
+    .field { margin-bottom: 14px; }
     .field label {
       display: block;
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       font-weight: 600;
       color: var(--muted);
-      margin-bottom: 4px;
+      margin-bottom: 6px;
     }
 
     .grid-2 {
@@ -354,6 +391,50 @@
     .geo-row {
       display: flex;
       gap: 8px;
+    }
+
+    /* 星星評分選擇器 */
+    .star-picker {
+      display: flex;
+      gap: 8px;
+    }
+
+    .star-btn {
+      flex: 1;
+      padding: 10px 6px;
+      border-radius: 10px;
+      background: #f2f2f7;
+      color: var(--text);
+      font-size: 0.9rem;
+      border: 1.5px solid transparent;
+    }
+
+    .star-btn.selected {
+      background: var(--gold-soft);
+      color: var(--gold);
+      border-color: #f0c36d;
+    }
+
+    /* 人物多選按鈕 */
+    .people-picker {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .person-btn {
+      padding: 10px 8px;
+      border-radius: 10px;
+      background: #f2f2f7;
+      color: var(--text);
+      font-size: 0.92rem;
+      border: 1.5px solid transparent;
+    }
+
+    .person-btn.selected {
+      background: var(--purple-soft);
+      color: var(--purple);
+      border-color: #b794e6;
     }
 
     .planner-result {
@@ -377,37 +458,46 @@
 <header>
   <div class="header-top">
     <div class="brand">
-      <h1>📍 遲啲去 <span>Somedate Web</span></h1>
+      <h1>🍽️ 遲啲食 <span>餐廳清單</span></h1>
     </div>
     <div class="header-btns">
       <button class="btn-ghost btn-sm" id="locateBtn">📡 附近</button>
-      <button class="btn-primary btn-sm" id="openAddBtn">＋ 記低地方</button>
+      <button class="btn-primary btn-sm" id="openAddBtn">＋ 記低餐廳</button>
     </div>
   </div>
 </header>
 
 <div class="container">
-  <!-- 行過附近提示 -->
+  <!-- 附近餐廳提示 -->
   <div class="nearby-banner" id="nearbyBanner">
     <span id="nearbyText"></span>
     <button class="btn-sm btn-ghost" onclick="this.parentElement.style.display='none'">知道</button>
   </div>
 
-  <!-- 搜尋列（支援「蛋撻 灣仔」組合搜尋） -->
+  <!-- 搜尋列 -->
   <div class="search-box">
-    <input type="text" id="searchInput" placeholder="搜尋地點、食物或地區（例如：蛋撻 灣仔、拉麵 東京）..." />
+    <input type="text" id="searchInput" placeholder="搜尋餐廳、菜式、地區或人物（例如：泰式 灣仔、娘娘）..." />
   </div>
 
-  <!-- 篩選標籤 -->
-  <div class="filter-chips" id="filterChips">
-    <div class="chip active" data-filter="ALL">全部</div>
-    <div class="chip" data-filter="EXPIRING">⏳ 就快完</div>
-    <div class="chip" data-filter="NEARBY">🚶 1km 內</div>
-    <div class="chip" data-filter="TRAVEL">✈️ 旅行</div>
-    <div class="chip" data-filter="餐廳">🍜 餐廳</div>
-    <div class="chip" data-filter="甜品Cafe">🧁 甜品 / Cafe</div>
-    <div class="chip" data-filter="展覽Pop-up">🎨 展覽 / Pop-up</div>
-    <div class="chip" data-filter="行山好去處">⛰️ 行山 / 好去處</div>
+  <!-- 第一排：是否已經去食 / 附近狀態篩選 -->
+  <div class="filter-row" id="statusChips">
+    <div class="chip status-active" data-status="ALL">全部狀態</div>
+    <div class="chip" data-status="UNVISITED">⬜ 未去食</div>
+    <div class="chip" data-status="VISITED">✅ 已經去食</div>
+    <div class="chip" data-status="NEARBY">🚶 1km 內</div>
+  </div>
+
+  <!-- 第二排：餐廳種類分類篩選 -->
+  <div class="filter-row" id="cuisineChips">
+    <div class="chip active" data-cuisine="ALL">全部菜系</div>
+    <div class="chip" data-cuisine="港式/茶記">🥢 港式 / 茶記</div>
+    <div class="chip" data-cuisine="日式">🍣 日式</div>
+    <div class="chip" data-cuisine="韓式">🥘 韓式</div>
+    <div class="chip" data-cuisine="泰式/東南亞">🌶️ 泰式 / 東南亞</div>
+    <div class="chip" data-cuisine="西式/Cafe">🍝 西式 / Cafe</div>
+    <div class="chip" data-cuisine="中式/火鍋">🍲 中式 / 火鍋</div>
+    <div class="chip" data-cuisine="甜品/烘焙">🧁 甜品 / 烘焙</div>
+    <div class="chip" data-cuisine="其他">🍴 其他</div>
   </div>
 
   <!-- 地圖模式 -->
@@ -419,25 +509,23 @@
   <main id="listWrap"></main>
 </div>
 
-<!-- 底部導航 -->
+<!-- 底部導航（已移除備份功能） -->
 <nav class="bottom-nav">
-  <button class="nav-item active" data-tab="list">📋 清單</button>
-  <button class="nav-item" data-tab="map">🗺️ 地圖</button>
-  <button class="nav-item" data-tab="planner">🗓️ 計劃行程</button>
-  <button class="nav-item" data-tab="backup">💾 備份</button>
+  <button class="nav-item active" data-tab="list">📋 餐廳清單</button>
+  <button class="nav-item" data-tab="map">🗺️ 美食地圖</button>
+  <button class="nav-item" data-tab="planner">🎲 今日食乜</button>
 </nav>
 
-<!-- 新增 / 編輯地點 Modal -->
+<!-- 新增 / 編輯餐廳 Modal -->
 <div class="modal-backdrop" id="addModal">
   <div class="modal">
     <h2>
-      <span id="modalTitle">記低「遲啲去」</span>
+      <span id="modalTitle">記低「遲啲食」餐廳</span>
       <button class="btn-ghost btn-sm" id="closeAddBtn">✕</button>
     </h2>
 
-    <!-- 模擬 Share 貼上 IG / Threads 文字或 Link -->
     <div class="field" style="background:#f8f7f4; padding:10px; border-radius:10px;">
-      <label>📋 貼上 IG / Threads 簡介或 Link（自動提取資料）</label>
+      <label>📋 貼上 IG / Threads 簡介或 Link（自動提取地區及網址）</label>
       <div class="geo-row">
         <input type="text" id="pasteRaw" placeholder="貼上 Post 文字或網址..." />
         <button type="button" class="btn-ghost btn-sm" id="parseBtn">解析</button>
@@ -447,25 +535,29 @@
     <input type="hidden" id="editId" />
 
     <div class="field">
-      <label>地點 / 店舖名稱 *</label>
+      <label>餐廳名稱 *</label>
       <div class="geo-row">
-        <input type="text" id="fName" placeholder="例如：Hashtag B / 西九藝術公園" />
+        <input type="text" id="fName" placeholder="例如：Hashtag B / 泰麵" />
         <button type="button" class="btn-ghost btn-sm" id="geocodeBtn">🔍 搵座標</button>
       </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label>類別</label>
+        <label>餐廳種類</label>
         <select id="fCategory">
-          <option value="餐廳">🍜 餐廳</option>
-          <option value="甜品Cafe">🧁 甜品 / Cafe</option>
-          <option value="展覽Pop-up">🎨 展覽 / Pop-up</option>
-          <option value="行山好去處">⛰️ 行山 / 好去處</option>
+          <option value="港式/茶記">🥢 港式 / 茶記</option>
+          <option value="日式">🍣 日式</option>
+          <option value="韓式">🥘 韓式</option>
+          <option value="泰式/東南亞">🌶️ 泰式 / 東南亞</option>
+          <option value="西式/Cafe">🍝 西式 / Cafe</option>
+          <option value="中式/火鍋">🍲 中式 / 火鍋</option>
+          <option value="甜品/烘焙">🧁 甜品 / 烘焙</option>
+          <option value="其他">🍴 其他</option>
         </select>
       </div>
       <div class="field">
-        <label>地區（香港18區 或 城市）</label>
+        <label>地區（香港 18 區）</label>
         <select id="fRegion">
           <optgroup label="香港島">
             <option value="中西區">中西區</option>
@@ -491,172 +583,159 @@
             <option value="元朗區">元朗區</option>
             <option value="離島區">離島區</option>
           </optgroup>
-          <optgroup label="香港以外（自動歸入旅行）">
-            <option value="旅行 · 日本東京">旅行 · 日本東京</option>
-            <option value="旅行 · 日本大阪/京都">旅行 · 日本大阪/京都</option>
-            <option value="旅行 · 台灣台北">旅行 · 台灣台北</option>
-            <option value="旅行 · 韓國首爾">旅行 · 韓國首爾</option>
-            <option value="旅行 · 泰國曼谷">旅行 · 泰國曼谷</option>
-            <option value="旅行 · 其他海外城市">旅行 · 其他海外城市</option>
-          </optgroup>
         </select>
       </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label>招牌菜 / 必睇重點</label>
-        <input type="text" id="fSignature" placeholder="例如：拿破崙蛋撻、豚骨拉麵" />
+        <label>必食招牌菜</label>
+        <input type="text" id="fSignature" placeholder="例如：船麵、焦糖蛋撻" />
       </div>
       <div class="field">
-        <label>所屬清單（逗號分隔，可多個）</label>
-        <input type="text" id="fLists" placeholder="例如：拍拖, 甜品控, 週末" />
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="field">
-        <label>截止日期（限時Menu / 展覽）</label>
-        <input type="date" id="fDeadline" />
-      </div>
-      <div class="field">
-        <label>來源網址（IG / Threads / Maps）</label>
+        <label>來源網址（IG / OpenRice / Maps）</label>
         <input type="url" id="fUrl" placeholder="https://..." />
       </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label>緯度 Lat（可自動搜尋）</label>
+        <label>緯度 Lat（可按搵座標自動填）</label>
         <input type="number" step="any" id="fLat" placeholder="22.2819" />
       </div>
       <div class="field">
-        <label>經度 Lng（可自動搜尋）</label>
+        <label>經度 Lng（可按搵座標自動填）</label>
         <input type="number" step="any" id="fLng" placeholder="114.1589" />
       </div>
     </div>
 
     <div class="field">
-      <label>備註 / 朋友推薦原因</label>
-      <textarea id="fNote" rows="2" placeholder="幾點開門、要唔要book位..."></textarea>
+      <label>備註（訂位、排隊情況等）</label>
+      <textarea id="fNote" rows="2" placeholder="幾點開門、要唔要 book 位..."></textarea>
     </div>
 
-    <button type="button" class="btn-primary" style="width:100%; padding:12px;" id="savePlaceBtn">儲存地點</button>
+    <button type="button" class="btn-primary" style="width:100%; padding:12px;" id="savePlaceBtn">儲存餐廳</button>
   </div>
 </div>
 
-<!-- 計劃行程 Modal -->
+<!-- 打卡食評 Modal（按下「去過了」或「修改食評」時彈出） -->
+<div class="modal-backdrop" id="visitModal">
+  <div class="modal">
+    <h2>
+      <span id="visitModalTitle">✅ 打卡食評</span>
+      <button class="btn-ghost btn-sm" id="closeVisitBtn">✕</button>
+    </h2>
+
+    <input type="hidden" id="visitPlaceId" />
+
+    <div class="field">
+      <label>⭐ 吃的評分</label>
+      <div class="star-picker" id="starPicker">
+        <button type="button" class="star-btn" data-rating="1">1 ★</button>
+        <button type="button" class="star-btn" data-rating="2">2 ★</button>
+        <button type="button" class="star-btn" data-rating="3">3 ★</button>
+        <button type="button" class="star-btn" data-rating="4">4 ★</button>
+        <button type="button" class="star-btn selected" data-rating="5">5 ★</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>👭 誰去了（可多選）</label>
+      <div class="people-picker" id="peoplePicker">
+        <button type="button" class="person-btn" data-person="娘娘">娘娘</button>
+        <button type="button" class="person-btn" data-person="小晴子">小晴子</button>
+        <button type="button" class="person-btn" data-person="May">May</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>💬 食後感備註（可選填，會附加喺備註度）</label>
+      <textarea id="visitComment" rows="2" placeholder="邊樣好食、下次會唔會再返轉頭..."></textarea>
+    </div>
+
+    <div style="display:flex; gap:10px;">
+      <button type="button" class="btn-ghost" id="unvisitBtn" style="flex:1; color:#c93b2b; display:none;">轉回未去</button>
+      <button type="button" class="btn-primary" id="saveVisitBtn" style="flex:2; padding:12px;">儲存打卡記錄</button>
+    </div>
+  </div>
+</div>
+
+<!-- 今日食乜 Modal -->
 <div class="modal-backdrop" id="plannerModal">
   <div class="modal">
     <h2>
-      <span>🗓️ 計劃行程</span>
+      <span>🎲 今日食乜好</span>
       <button class="btn-ghost btn-sm" id="closePlannerBtn">✕</button>
     </h2>
-    <div class="grid-2">
-      <div class="field">
-        <label>揀日子</label>
-        <input type="date" id="planDate" />
-      </div>
-      <div class="field">
-        <label>揀地區</label>
-        <select id="planRegion"></select>
-      </div>
+    <div class="field">
+      <label>揀地區（從未去食嘅餐廳入面隨機抽）</label>
+      <select id="planRegion"></select>
     </div>
-    <button type="button" class="btn-primary" style="width:100%;" id="generatePlanBtn">🎲 幫我揀餐廳 ＋ 附近甜品</button>
+    <button type="button" class="btn-primary" style="width:100%;" id="generatePlanBtn">🎰 幫我抽一間餐廳</button>
     <div id="planOutput"></div>
-  </div>
-</div>
-
-<!-- 備份 Modal -->
-<div class="modal-backdrop" id="backupModal">
-  <div class="modal">
-    <h2>
-      <span>💾 資料備份與還原</span>
-      <button class="btn-ghost btn-sm" id="closeBackupBtn">✕</button>
-    </h2>
-    <p style="font-size:0.88rem; color:var(--muted); margin-top:0;">
-      資料儲存在你目前瀏覽器嘅本地空間。建議定期匯出 JSON 備份，方便換機同步。
-    </p>
-    <div class="grid-2">
-      <button type="button" class="btn-primary" id="exportJsonBtn">⬇️ 匯出 JSON</button>
-      <label class="btn-ghost" style="text-align:center; cursor:pointer; display:flex; align-items:center; justify-content:center;">
-        ⬆️ 匯入 JSON
-        <input type="file" id="importJsonInput" accept=".json" style="display:none;" />
-      </label>
-    </div>
   </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_hk_places_v1";
-  const NUDGE_KEY = "somedate_hk_nudges_v1";
+  const STORAGE_KEY = "somedate_restaurants_v2";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v2";
 
-  // 預設示範資料（首次打開時顯示）
   const SAMPLE_DATA = [
     {
-      id: "demo-1",
+      id: "rest-1",
       name: "Hashtag B (銅鑼灣店)",
-      category: "甜品Cafe",
+      category: "甜品/烘焙",
       region: "灣仔區",
       signature: "拿破崙焦糖千層蛋撻",
-      lists: ["甜品控", "下午茶"],
-      deadline: "",
       url: "https://www.instagram.com/",
       lat: 22.2797,
       lng: 114.1847,
       note: "下午三點半出爐，通常要排15分鐘",
-      visited: false
+      visited: false,
+      rating: null,
+      attendees: [],
+      reviewNote: ""
     },
     {
-      id: "demo-2",
+      id: "rest-2",
+      name: "泰麵",
+      category: "泰式/東南亞",
+      region: "灣仔區",
+      signature: "和牛船麵、炸豬皮",
+      url: "",
+      lat: 22.2768,
+      lng: 114.1722,
+      note: "湯底濃郁，lunch hour 好多人",
+      visited: true,
+      rating: 4,
+      attendees: ["娘娘", "小晴子"],
+      reviewNote: "船麵湯底好濃，下次可以再encore"
+    },
+    {
+      id: "rest-3",
       name: "大南街咖啡小店",
-      category: "甜品Cafe",
+      category: "西式/Cafe",
       region: "深水埗區",
       signature: "手沖咖啡、巴斯克芝士蛋糕",
-      lists: ["週末hea", "文青"],
-      deadline: "",
       url: "",
       lat: 22.3278,
       lng: 114.1625,
-      note: "適合星期六下午行完布藝市場去坐",
-      visited: false
-    },
-    {
-      id: "demo-3",
-      name: "M+ 特別展覽",
-      category: "展覽Pop-up",
-      region: "油尖旺區",
-      signature: "當代視覺文化展",
-      lists: ["拍拖", "展覽"],
-      deadline: new Date(Date.now() + 5 * 86400000).toISOString().split("T")[0],
-      url: "",
-      lat: 22.3016,
-      lng: 114.1597,
-      note: "記得上網預約時段",
-      visited: false
-    },
-    {
-      id: "demo-4",
-      name: "Ramen Nagi 新宿店",
-      category: "餐廳",
-      region: "旅行 · 日本東京",
-      signature: "煮干豚骨拉麵",
-      lists: ["東京之旅", "宵夜"],
-      deadline: "",
-      url: "",
-      lat: 35.6938,
-      lng: 139.7034,
-      note: "24小時營業，黃金街附近",
-      visited: false
+      note: "適合星期六下午去坐",
+      visited: false,
+      rating: null,
+      attendees: [],
+      reviewNote: ""
     }
   ];
 
   let places = loadPlaces();
-  let currentFilter = "ALL";
+  let currentStatus = "ALL";
+  let currentCuisine = "ALL";
   let userLocation = null;
   let map = null;
   let markersLayer = null;
+  let selectedRating = 5;
 
   function loadPlaces() {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -671,7 +750,6 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
   }
 
-  // 計算兩點距離（米）
   function getDistanceMeters(lat1, lon1, lat2, lon2) {
     if (!lat1 || !lon1 || !lat2 || !lon2) return null;
     const R = 6371e3;
@@ -684,22 +762,12 @@
     return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
   }
 
-  // 計算距離截止日剩餘天數
-  function getDaysLeft(dateStr) {
-    if (!dateStr) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const target = new Date(dateStr);
-    return Math.ceil((target - today) / 86400000);
-  }
-
   function escapeHTML(str) {
     const d = document.createElement("div");
     d.textContent = str || "";
     return d.innerHTML;
   }
 
-  // 篩選地點
   function getFilteredPlaces() {
     const tokens = document.getElementById("searchInput").value
       .trim()
@@ -708,47 +776,41 @@
       .filter(Boolean);
 
     return places.filter((p) => {
-      // 關鍵字多詞匹配（例如「蛋撻 灣仔」）
       const searchable = [
         p.name,
         p.region,
         p.category,
         p.signature,
         p.note,
-        ...(p.lists || [])
+        p.reviewNote,
+        ...(p.attendees || [])
       ].join(" ").toLowerCase();
 
-      const matchTokens = tokens.every((t) => searchable.includes(t));
-      if (!matchTokens) return false;
+      if (!tokens.every((t) => searchable.includes(t))) return false;
 
-      if (currentFilter === "ALL") return true;
-      if (currentFilter === "EXPIRING") {
-        const left = getDaysLeft(p.deadline);
-        return left !== null && left >= 0 && left <= 14;
-      }
-      if (currentFilter === "NEARBY") {
+      if (currentStatus === "UNVISITED" && p.visited) return false;
+      if (currentStatus === "VISITED" && !p.visited) return false;
+      if (currentStatus === "NEARBY") {
         if (!userLocation) return false;
         const dist = getDistanceMeters(userLocation.lat, userLocation.lng, p.lat, p.lng);
-        return dist !== null && dist <= 1000;
+        if (dist === null || dist > 1000) return false;
       }
-      if (currentFilter === "TRAVEL") {
-        return p.region.startsWith("旅行");
-      }
-      return p.category === currentFilter;
+
+      if (currentCuisine !== "ALL" && p.category !== currentCuisine) return false;
+
+      return true;
     });
   }
 
-  // 渲染清單（按香港18區 / 旅行分組）
   function renderList() {
     const listWrap = document.getElementById("listWrap");
     const filtered = getFilteredPlaces();
 
     if (filtered.length === 0) {
-      listWrap.innerHTML = `<div class="empty">搵唔到符合嘅地點，試吓轉其他關鍵字或者撳右上角「＋ 記低地方」！</div>`;
+      listWrap.innerHTML = `<div class="empty">搵唔到符合條件嘅餐廳，試吓轉其他篩選或者撳右上角「＋ 記低餐廳」！</div>`;
       return;
     }
 
-    // 按地區分組
     const groups = {};
     filtered.forEach((p) => {
       const key = p.region || "其他地區";
@@ -764,23 +826,28 @@
               ? getDistanceMeters(userLocation.lat, userLocation.lng, p.lat, p.lng)
               : null;
             const mins = dist !== null ? Math.max(1, Math.round(dist / 80)) : null;
-            const daysLeft = getDaysLeft(p.deadline);
-
-            let deadlineBadge = "";
-            if (daysLeft !== null) {
-              if (daysLeft < 0) {
-                deadlineBadge = `<span class="badge badge-deadline">已完結 (${p.deadline})</span>`;
-              } else if (daysLeft === 0) {
-                deadlineBadge = `<span class="badge badge-deadline">🔥 今日最後一日！</span>`;
-              } else {
-                deadlineBadge = `<span class="badge badge-deadline">⏳ 剩 ${daysLeft} 日 (${p.deadline})</span>`;
-              }
-            }
 
             const mapLink =
               p.lat && p.lng
                 ? `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`
                 : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}`;
+
+            // 只有「已經去過」先會顯示評分同邊個去咗
+            let visitedReviewHTML = "";
+            if (p.visited) {
+              const stars = p.rating ? `${"★".repeat(p.rating)}${"☆".repeat(5 - p.rating)} (${p.rating}/5)` : "未評分";
+              const peopleStr = (p.attendees && p.attendees.length > 0) ? p.attendees.join("、") : "未選擇人物";
+              visitedReviewHTML = `
+                <div class="review-box">
+                  <div class="review-tags">
+                    <span class="rating-pill">${stars}</span>
+                    <span class="people-pill">👭 ${escapeHTML(peopleStr)}</span>
+                  </div>
+                  <button class="btn-ghost btn-sm" onclick="openVisitModal('${p.id}')">修改食評</button>
+                </div>
+                ${p.reviewNote ? `<p class="card-note" style="color:var(--green);">💬 食評：${escapeHTML(p.reviewNote)}</p>` : ""}
+              `;
+            }
 
             return `
               <article class="card ${p.visited ? "visited" : ""}">
@@ -789,21 +856,20 @@
                     <h3 class="place-name">${escapeHTML(p.name)}</h3>
                     <div class="badges">
                       <span class="badge">${escapeHTML(p.category)}</span>
-                      ${p.signature ? `<span class="badge badge-sig">★ ${escapeHTML(p.signature)}</span>` : ""}
+                      ${p.signature ? `<span class="badge badge-sig">★ 必食：${escapeHTML(p.signature)}</span>` : ""}
                       ${dist !== null ? `<span class="badge badge-dist">🚶 ${dist}m · 約 ${mins} 分鐘</span>` : ""}
-                      ${deadlineBadge}
-                      ${(p.lists || []).map((l) => `<span class="badge">#${escapeHTML(l)}</span>`).join("")}
                     </div>
                   </div>
-                  <button class="btn-ghost btn-sm" onclick="toggleVisited('${p.id}')">
-                    ${p.visited ? "✅ 已去" : "⬜ 未去"}
+                  <button class="${p.visited ? "btn-visited" : "btn-ghost"} btn-sm" onclick="openVisitModal('${p.id}')">
+                    ${p.visited ? "✅ 已去食" : "⬜ 未去"}
                   </button>
                 </div>
+                ${visitedReviewHTML}
                 ${p.note ? `<p class="card-note">${escapeHTML(p.note)}</p>` : ""}
                 <div class="card-actions">
                   <div style="display:flex; gap:12px;">
                     <a href="${mapLink}" target="_blank" rel="noopener">🧭 導航去</a>
-                    ${p.url ? `<a href="${escapeHTML(p.url)}" target="_blank" rel="noopener">🔗 原文 Post</a>` : ""}
+                    ${p.url ? `<a href="${escapeHTML(p.url)}" target="_blank" rel="noopener">🔗 餐廳連結</a>` : ""}
                   </div>
                   <div style="display:flex; gap:6px;">
                     <button class="btn-ghost btn-sm" onclick="editPlace('${p.id}')">編輯</button>
@@ -818,7 +884,7 @@
         return `
           <div class="group-title">
             <span>📍 ${escapeHTML(region)}</span>
-            <span>${items.length} 個地方</span>
+            <span>${items.length} 間餐廳</span>
           </div>
           ${cardsHTML}
         `;
@@ -826,7 +892,6 @@
       .join("");
   }
 
-  // 初始化及更新地圖
   function renderMap() {
     if (!map) {
       map = L.map("map").setView([22.3027, 114.1772], 12);
@@ -853,10 +918,11 @@
 
     getFilteredPlaces().forEach((p) => {
       if (!p.lat || !p.lng) return;
+      const statusTag = p.visited ? `✅ 已去 (${p.rating || "-"}★)` : "⬜ 未去食";
       const marker = L.marker([p.lat, p.lng]).bindPopup(`
-        <strong>${escapeHTML(p.name)}</strong><br/>
+        <strong>${escapeHTML(p.name)}</strong> (${statusTag})<br/>
         ${escapeHTML(p.region)} · ${escapeHTML(p.category)}<br/>
-        ${p.signature ? `招牌：${escapeHTML(p.signature)}<br/>` : ""}
+        ${p.signature ? `必食：${escapeHTML(p.signature)}<br/>` : ""}
         <a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}" target="_blank">打開 Google Maps</a>
       `);
       marker.addTo(markersLayer);
@@ -871,7 +937,6 @@
     }, 100);
   }
 
-  // GPS 定位 + 附近地點提醒（每週最多提醒同一地點一次）
   function locateUser() {
     if (!navigator.geolocation) {
       alert("你嘅瀏覽器唔支援定位功能。");
@@ -886,9 +951,7 @@
         btn.textContent = "📡 已定位";
         checkNearbyNudge();
         renderList();
-        if (document.getElementById("mapWrap").style.display === "block") {
-          renderMap();
-        }
+        if (document.getElementById("mapWrap").style.display === "block") renderMap();
       },
       () => {
         btn.textContent = "📡 附近";
@@ -913,7 +976,7 @@
           localStorage.setItem(NUDGE_KEY, JSON.stringify(nudges));
           const mins = Math.max(1, Math.round(dist / 80));
           document.getElementById("nearbyText").textContent =
-            `✨ 你就喺「${p.name}」附近（約 ${mins} 分鐘步程）！${p.signature ? "招牌：" + p.signature : ""}`;
+            `🍽️ 你就喺想食嘅「${p.name}」附近（約 ${mins} 分鐘步程）！${p.signature ? "必食：" + p.signature : ""}`;
           document.getElementById("nearbyBanner").style.display = "flex";
           break;
         }
@@ -921,310 +984,74 @@
     }
   }
 
-  // 切換已去 / 未去
-  window.toggleVisited = function (id) {
-    places = places.map((p) => (p.id === id ? { ...p, visited: !p.visited } : p));
-    savePlaces();
-    renderList();
-  };
-
-  window.deletePlace = function (id) {
-    if (!confirm("確定刪除呢個地點？")) return;
-    places = places.filter((p) => p.id !== id);
-    savePlaces();
-    renderList();
-  };
-
-  window.editPlace = function (id) {
+  // 打開「去過了」打卡食評視窗
+  window.openVisitModal = function (id) {
     const p = places.find((item) => item.id === id);
     if (!p) return;
-    document.getElementById("modalTitle").textContent = "編輯地點";
-    document.getElementById("editId").value = p.id;
-    document.getElementById("fName").value = p.name;
-    document.getElementById("fCategory").value = p.category;
-    document.getElementById("fRegion").value = p.region;
-    document.getElementById("fSignature").value = p.signature || "";
-    document.getElementById("fLists").value = (p.lists || []).join(", ");
-    document.getElementById("fDeadline").value = p.deadline || "";
-    document.getElementById("fUrl").value = p.url || "";
-    document.getElementById("fLat").value = p.lat || "";
-    document.getElementById("fLng").value = p.lng || "";
-    document.getElementById("fNote").value = p.note || "";
-    document.getElementById("addModal").classList.add("open");
+
+    document.getElementById("visitPlaceId").value = p.id;
+    document.getElementById("visitModalTitle").textContent = `✅ 打卡：${p.name}`;
+    document.getElementById("visitComment").value = p.reviewNote || "";
+
+    // 設定評分
+    selectedRating = p.rating || 5;
+    document.querySelectorAll("#starPicker .star-btn").forEach((btn) => {
+      btn.classList.toggle("selected", parseInt(btn.dataset.rating, 10) === selectedRating);
+    });
+
+    // 設定出席人物（娘娘、小晴子、May）
+    const currentAttendees = p.attendees || [];
+    document.querySelectorAll("#peoplePicker .person-btn").forEach((btn) => {
+      btn.classList.toggle("selected", currentAttendees.includes(btn.dataset.person));
+    });
+
+    // 如果本身已經係去過，顯示「轉回未去」掣
+    document.getElementById("unvisitBtn").style.display = p.visited ? "block" : "none";
+
+    document.getElementById("visitModal").classList.add("open");
   };
 
-  // 解析貼上嘅 IG / Threads 文字
-  document.getElementById("parseBtn").addEventListener("click", () => {
-    const raw = document.getElementById("pasteRaw").value.trim();
-    if (!raw) return;
-
-    const urlMatch = raw.match(/https?:\/\/[^\s]+/);
-    if (urlMatch) document.getElementById("fUrl").value = urlMatch[0];
-
-    const districts = [
-      "中西區","灣仔","銅鑼灣","天后","北角","鰂魚涌","太古","西灣河","筲箕灣","柴灣",
-      "香港仔","鴨脷洲","赤柱","尖沙咀","佐敦","油麻地","旺角","太子","大角咀",
-      "深水埗","長沙灣","荔枝角","九龍城","土瓜灣","紅磡","黃大仙","鑽石山","新蒲崗",
-      "觀塘","九龍灣","牛頭角","荃灣","葵涌","青衣","沙田","大圍","火炭","馬鞍山",
-      "大埔","粉嶺","上水","將軍澳","西貢","屯門","元朗","天水圍","東涌","長洲","南丫島",
-      "東京","大阪","京都","台北","首爾","曼谷"
-    ];
-
-    const districtMap = {
-      "銅鑼灣":"灣仔區","天后":"灣仔區","灣仔":"灣仔區",
-      "北角":"東區","鰂魚涌":"東區","太古":"東區","西灣河":"東區","筲箕灣":"東區","柴灣":"東區",
-      "香港仔":"南區","鴨脷洲":"南區","赤柱":"南區",
-      "尖沙咀":"油尖旺區","佐敦":"油尖旺區","油麻地":"油尖旺區","旺角":"油尖旺區","太子":"油尖旺區","大角咀":"油尖旺區",
-      "深水埗":"深水埗區","長沙灣":"深水埗區","荔枝角":"深水埗區",
-      "九龍城":"九龍城區","土瓜灣":"九龍城區","紅磡":"九龍城區",
-      "黃大仙":"黃大仙區","鑽石山":"黃大仙區","新蒲崗":"黃大仙區",
-      "觀塘":"觀塘區","九龍灣":"觀塘區","牛頭角":"觀塘區",
-      "荃灣":"荃灣區","葵涌":"葵青區","青衣":"葵青區",
-      "沙田":"沙田區","大圍":"沙田區","火炭":"沙田區","馬鞍山":"沙田區",
-      "大埔":"大埔區","粉嶺":"北區","上水":"北區",
-      "將軍澳":"西貢區","西貢":"西貢區",
-      "屯門":"屯門區","元朗":"元朗區","天水圍":"元朗區",
-      "東涌":"離島區","長洲":"離島區","南丫島":"離島區",
-      "東京":"旅行 · 日本東京","大阪":"旅行 · 日本大阪/京都","京都":"旅行 · 日本大阪/京都",
-      "台北":"旅行 · 台灣台北","首爾":"旅行 · 韓國首爾","曼谷":"旅行 · 泰國曼谷"
-    };
-
-    for (const d of districts) {
-      if (raw.includes(d) && districtMap[d]) {
-        document.getElementById("fRegion").value = districtMap[d];
-        break;
-      }
-    }
-
-    const cleanText = raw.replace(/https?:\/\/[^\s]+/g, "").trim();
-    if (cleanText && !document.getElementById("fNote").value) {
-      document.getElementById("fNote").value = cleanText;
-    }
-  });
-
-  // 透過 OpenStreetMap Nominatim 免費搵地點座標
-  document.getElementById("geocodeBtn").addEventListener("click", async () => {
-    const name = document.getElementById("fName").value.trim();
-    const region = document.getElementById("fRegion").value.replace("旅行 · ", "");
-    if (!name) {
-      alert("請先輸入地點名稱！");
-      return;
-    }
-    const btn = document.getElementById("geocodeBtn");
-    btn.textContent = "搜尋中...";
-    try {
-      const q = encodeURIComponent(`${name} ${region}`);
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
-      const data = await res.json();
-      if (data && data.length > 0) {
-        document.getElementById("fLat").value = parseFloat(data[0].lat).toFixed(5);
-        document.getElementById("fLng").value = parseFloat(data[0].lon).toFixed(5);
-        btn.textContent = "✅ 已搵到";
-      } else {
-        btn.textContent = "🔍 搵座標";
-        alert("自動搵唔到精確座標，你可以直接儲存，或者由 Google Maps 複製座標貼入去。");
-      }
-    } catch {
-      btn.textContent = "🔍 搵座標";
-      alert("搜尋座標時發生錯誤，請稍後再試。");
-    }
-  });
-
-  // 儲存地點
-  document.getElementById("savePlaceBtn").addEventListener("click", () => {
-    const name = document.getElementById("fName").value.trim();
-    if (!name) {
-      alert("請輸入地點名稱！");
-      return;
-    }
-    const editId = document.getElementById("editId").value;
-    const item = {
-      id: editId || Date.now().toString(),
-      name,
-      category: document.getElementById("fCategory").value,
-      region: document.getElementById("fRegion").value,
-      signature: document.getElementById("fSignature").value.trim(),
-      lists: document.getElementById("fLists").value
-        .split(/[,，]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-      deadline: document.getElementById("fDeadline").value,
-      url: document.getElementById("fUrl").value.trim(),
-      lat: parseFloat(document.getElementById("fLat").value) || null,
-      lng: parseFloat(document.getElementById("fLng").value) || null,
-      note: document.getElementById("fNote").value.trim(),
-      visited: editId ? (places.find((p) => p.id === editId)?.visited || false) : false
-    };
-
-    if (editId) {
-      places = places.map((p) => (p.id === editId ? item : p));
-    } else {
-      places.unshift(item);
-    }
-
-    savePlaces();
-    document.getElementById("addModal").classList.remove("open");
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
-  });
-
-  // 計劃行程功能
-  function openPlanner() {
-    const regions = [...new Set(places.filter((p) => !p.visited).map((p) => p.region))];
-    const select = document.getElementById("planRegion");
-    select.innerHTML = regions.length
-      ? regions.map((r) => `<option value="${escapeHTML(r)}">${escapeHTML(r)}</option>`).join("")
-      : `<option value="">未有未去地點</option>`;
-    document.getElementById("planDate").value = new Date().toISOString().split("T")[0];
-    document.getElementById("planOutput").innerHTML = "";
-    document.getElementById("plannerModal").classList.add("open");
-  }
-
-  document.getElementById("generatePlanBtn").addEventListener("click", () => {
-    const region = document.getElementById("planRegion").value;
-    const date = document.getElementById("planDate").value;
-    const pool = places.filter((p) => !p.visited && p.region === region);
-
-    if (pool.length === 0) {
-      document.getElementById("planOutput").innerHTML = `<p style="color:var(--muted);">呢區暫時未有未去嘅地方。</p>`;
-      return;
-    }
-
-    const mains = pool.filter((p) => p.category !== "甜品Cafe");
-    const sweets = pool.filter((p) => p.category === "甜品Cafe");
-
-    const pickMain = (mains.length ? mains : pool)[Math.floor(Math.random() * (mains.length ? mains.length : pool.length))];
-    const remainingSweets = sweets.filter((p) => p.id !== pickMain.id);
-    const pickSweet = remainingSweets.length
-      ? remainingSweets[Math.floor(Math.random() * remainingSweets.length)]
-      : null;
-
-    const summaryText = `📅 ${date} ${region} 行程：\n1️⃣ ${pickMain.name}${pickMain.signature ? "（" + pickMain.signature + "）" : ""}` +
-      (pickSweet ? `\n2️⃣ 甜品/Cafe：${pickSweet.name}${pickSweet.signature ? "（" + pickSweet.signature + "）" : ""}` : "");
-
-    document.getElementById("planOutput").innerHTML = `
-      <div class="planner-result">
-        <strong>✨ 為你配對好：</strong>
-        <p style="white-space:pre-wrap; margin:8px 0;">${escapeHTML(summaryText)}</p>
-        <div class="grid-2" style="margin-top:10px;">
-          <button type="button" class="btn-ghost btn-sm" id="copyPlanBtn">📋 複製分享</button>
-          <button type="button" class="btn-primary btn-sm" id="icsPlanBtn">📆 加入日曆 (.ics)</button>
-        </div>
-      </div>
-    `;
-
-    document.getElementById("copyPlanBtn").onclick = () => {
-      navigator.clipboard.writeText(summaryText);
-      alert("已複製行程，可以貼去 WhatsApp / IG 约朋友！");
-    };
-
-    document.getElementById("icsPlanBtn").onclick = () => {
-      const dt = date.replace(/-/g, "");
-      const ics = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "BEGIN:VEVENT",
-        `DTSTART;VALUE=DATE:${dt}`,
-        `SUMMARY:${region}：${pickMain.name}${pickSweet ? " + " + pickSweet.name : ""}`,
-        `DESCRIPTION:${summaryText.replace(/\n/g, "\\n")}`,
-        "END:VEVENT",
-        "END:VCALENDAR"
-      ].join("\r\n");
-      const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `somedate-${date}.ics`;
-      a.click();
-    };
-  });
-
-  // 備份匯出 / 匯入
-  document.getElementById("exportJsonBtn").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(places, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `somedate-backup-${new Date().toISOString().split("T")[0]}.json`;
-    a.click();
-  });
-
-  document.getElementById("importJsonInput").addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const imported = JSON.parse(reader.result);
-        if (!Array.isArray(imported)) throw new Error();
-        places = imported;
-        savePlaces();
-        renderList();
-        document.getElementById("backupModal").classList.remove("open");
-        alert(`成功匯入 ${places.length} 個地點！`);
-      } catch {
-        alert("JSON 檔案格式唔正確。");
-      }
-    };
-    reader.readAsText(file);
-  });
-
-  // 介面事件綁定
-  document.getElementById("openAddBtn").addEventListener("click", () => {
-    document.getElementById("modalTitle").textContent = "記低「遲啲去」";
-    document.getElementById("editId").value = "";
-    ["pasteRaw", "fName", "fSignature", "fLists", "fDeadline", "fUrl", "fLat", "fLng", "fNote"].forEach(
-      (id) => (document.getElementById(id).value = "")
-    );
-    document.getElementById("addModal").classList.add("open");
-  });
-
-  document.getElementById("closeAddBtn").onclick = () => document.getElementById("addModal").classList.remove("open");
-  document.getElementById("closePlannerBtn").onclick = () => document.getElementById("plannerModal").classList.remove("open");
-  document.getElementById("closeBackupBtn").onclick = () => document.getElementById("backupModal").classList.remove("open");
-  document.getElementById("locateBtn").onclick = locateUser;
-  document.getElementById("searchInput").addEventListener("input", () => {
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
-  });
-
-  document.getElementById("filterChips").addEventListener("click", (e) => {
-    const chip = e.target.closest(".chip");
-    if (!chip) return;
-    document.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
-    chip.classList.add("active");
-    currentFilter = chip.dataset.filter;
-    if (currentFilter === "NEARBY" && !userLocation) locateUser();
-    renderList();
-    if (document.getElementById("mapWrap").style.display === "block") renderMap();
-  });
-
-  document.querySelectorAll(".nav-item").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tab = btn.dataset.tab;
-      if (tab === "planner") {
-        openPlanner();
-        return;
-      }
-      if (tab === "backup") {
-        document.getElementById("backupModal").classList.add("open");
-        return;
-      }
-      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-
-      if (tab === "map") {
-        document.getElementById("mapWrap").style.display = "block";
-        document.getElementById("listWrap").style.display = "none";
-        renderMap();
-      } else {
-        document.getElementById("mapWrap").style.display = "none";
-        document.getElementById("listWrap").style.display = "block";
-        renderList();
-      }
+  // 星星選擇互動
+  document.getElementById("starPicker").addEventListener("click", (e) => {
+    const btn = e.target.closest(".star-btn");
+    if (!btn) return;
+    selectedRating = parseInt(btn.dataset.rating, 10);
+    document.querySelectorAll("#starPicker .star-btn").forEach((b) => {
+      b.classList.toggle("selected", parseInt(b.dataset.rating, 10) === selectedRating);
     });
   });
 
-  // 初始渲染
-  renderList();
-</script>
-</body>
-</html>
+  // 人物多選互動
+  document.getElementById("peoplePicker").addEventListener("click", (e) => {
+    const btn = e.target.closest(".person-btn");
+    if (!btn) return;
+    btn.classList.toggle("selected");
+  });
+
+  // 儲存打卡食評
+  document.getElementById("saveVisitBtn").addEventListener("click", () => {
+    const id = document.getElementById("visitPlaceId").value;
+    const attendees = Array.from(document.querySelectorAll("#peoplePicker .person-btn.selected"))
+      .map((b) => b.dataset.person);
+
+    if (attendees.length === 0) {
+      alert("請揀選最少一位去咗嘅人物（娘娘 / 小晴子 / May）！");
+      return;
+    }
+
+    const reviewNote = document.getElementById("visitComment").value.trim();
+
+    places = places.map((p) =>
+      p.id === id
+        ? {
+            ...p,
+            visited: true,
+            rating: selectedRating,
+            attendees,
+            reviewNote
+          }
+        : p
+    );
+
+    savePlaces();
+    document.getElementById
