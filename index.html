@@ -354,6 +354,13 @@
       font-weight: 600;
     }
 
+    .helper-tip {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+      line-height: 1.45;
+    }
+
     nav.bottom-nav {
       position: fixed;
       bottom: 0;
@@ -524,7 +531,7 @@
 
 <div class="container">
   <div class="clip-hint-banner" id="clipHintBanner">
-    <span>📋 啱啱複製咗餐廳連結？撳一下即刻讀取</span>
+    <span>📋 啱啱複製咗 Google Maps 連結？撳一下即刻讀取</span>
     <span>→</span>
   </div>
 
@@ -537,7 +544,7 @@
     <input type="text" id="searchInput" placeholder="搜尋餐廳、主打菜式、地區或人物（例如：東南亞 灣仔、娘娘）..." />
   </div>
 
-  <!-- 狀態篩選列（已移除「未去食」及「已經去食」） -->
+  <!-- 狀態篩選列 -->
   <div class="filter-row" id="statusChips">
     <div class="chip status-active" data-status="ALL">全部狀態</div>
     <div class="chip" data-status="PERSON:娘娘">👑 娘娘已吃</div>
@@ -600,11 +607,13 @@
     </h2>
 
     <div class="field" style="background:#f8f7f4; padding:10px; border-radius:10px;">
-      <label>📋 貼上網站 Link / IG / Threads 簡介（自動抽店名、地址、地區、推介菜式及消費資訊）</label>
-      <div class="geo-row">
-        <input type="text" id="pasteRaw" placeholder="貼上網站網址或 Post 文字..." />
-        <button type="button" class="btn-ghost btn-sm" id="parseBtn">解析</button>
+      <label>🗺️ 貼上 Google Maps 餐廳資料頁文字／連結（自動抽店名、地址、地區、營業時間、人均消費及訂座）</label>
+      <textarea id="pasteRaw" rows="3" placeholder="直接貼上 Google Maps 餐廳頁複製出嚟嘅文字，或貼上 Google Maps 連結..."></textarea>
+      <div class="geo-row" style="margin-top:8px;">
+        <button type="button" class="btn-primary btn-sm" id="parseBtn">解析 Google Maps 資料</button>
+        <button type="button" class="btn-ghost btn-sm" id="clearPasteBtn">清空貼文</button>
       </div>
+      <div class="helper-tip" id="parseStatusTip">提示：直接全選複製 Google Maps 餐廳頁面文字貼入嚟，抽出地址、簡化營業時間同人均消費最準確。</div>
     </div>
 
     <input type="hidden" id="editId" />
@@ -613,7 +622,7 @@
       <label>餐廳名稱 *</label>
       <div class="geo-row">
         <input type="text" id="fName" placeholder="例如：Hashtag B / 泰麵" />
-        <button type="button" class="btn-map btn-sm" id="gmapSearchBtn" style="white-space:nowrap;">🗺️ Google Map 搜尋店名</button>
+        <button type="button" class="btn-map btn-sm" id="gmapSearchBtn" style="white-space:nowrap;">🗺️ 開 Google Map</button>
       </div>
     </div>
 
@@ -668,7 +677,7 @@
     <div class="field">
       <label>Google Map 地址（填寫後自動更新地區與緯度）</label>
       <div class="geo-row">
-        <input type="text" id="fAddress" placeholder="例如：灣仔莊士敦道18號..." />
+        <input type="text" id="fAddress" placeholder="例如：灣仔謝斐道151-153號地下..." />
         <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址</button>
       </div>
     </div>
@@ -676,18 +685,18 @@
     <div class="grid-2">
       <div class="field">
         <label>緯度 (Lat · 填地址自動填入)</label>
-        <input type="number" step="any" id="fLat" placeholder="例如：22.2775" />
+        <input type="number" step="any" id="fLat" placeholder="例如：22.2768" />
       </div>
       <div class="field">
         <label>經度 (Lng · 填地址自動填入)</label>
-        <input type="number" step="any" id="fLng" placeholder="例如：114.1757" />
+        <input type="number" step="any" id="fLng" placeholder="例如：114.1722" />
       </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label>主打菜式（自動抓網站推介菜式）</label>
-        <input type="text" id="fMainDish" placeholder="例如：泰式船麵、焦糖蛋撻" />
+        <label>主打菜式</label>
+        <input type="text" id="fMainDish" placeholder="例如：和牛船麵、焦糖蛋撻" />
       </div>
       <div class="field">
         <label>營業時間（自動簡化）</label>
@@ -710,8 +719,8 @@
     </div>
 
     <div class="field">
-      <label>備註（訂位、排隊情況等）</label>
-      <textarea id="fNote" rows="2" placeholder="幾點開門、要唔要 book 位..."></textarea>
+      <label>備註（排隊情況、付款方式等）</label>
+      <textarea id="fNote" rows="2" placeholder="幾點開門、排隊情況..."></textarea>
     </div>
 
     <button type="button" class="btn-primary" style="width:100%; padding:12px;" id="savePlaceBtn">儲存餐廳</button>
@@ -778,8 +787,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v9";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v9";
+  const STORAGE_KEY = "somedate_restaurants_v11";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v11";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const REGION_FALLBACK_COORDS = {
@@ -801,6 +810,20 @@
     "屯門區": { lat: 22.3916, lng: 114.1491 },
     "元朗區": { lat: 22.4445, lng: 114.0222 },
     "離島區": { lat: 22.2630, lng: 113.9630 }
+  };
+
+  const CUISINE_PRICE_FALLBACK = {
+    "港式": "$60 - $120",
+    "日式": "$150 - $350",
+    "韓式": "$150 - $280",
+    "東南亞": "$100 - $200",
+    "印度": "$120 - $220",
+    "西式": "$180 - $400",
+    "Cafe": "$80 - $160",
+    "中式": "$120 - $280",
+    "火鍋": "$200 - $400",
+    "甜品": "$50 - $100",
+    "其他": "$100 - $200"
   };
 
   const DISTRICT_KEYWORDS = [
@@ -851,7 +874,6 @@
     }
   }
 
-  // 將繁複或每日不同嘅營業時間簡化，唔直接 copy 冗長文字
   function simplifyHours(rawHoursText) {
     const txt = (rawHoursText || "").trim();
     if (!txt) return "";
@@ -871,13 +893,9 @@
     if (slots.length === 0) {
       return txt.replace(/\s+/g, " ").slice(0, 30);
     }
-
-    // 同一時段重複出現喺多日，簡化為單一時段
     if (slots.length === 1) {
       return slots[0];
     }
-
-    // 最多保留頭兩個唔同時段，避免長篇羅列
     return slots.slice(0, 2).join(" / ");
   }
 
@@ -900,7 +918,7 @@
 
   function detectBookingFromText(text) {
     const t = (text || "").toLowerCase();
-    if (/(?:可訂座|提供訂座|接受訂座|網上訂座|立即訂座|訂位|預約|book a table|reservations?|reserve)/i.test(t) &&
+    if (/(?:可訂座|提供訂座|接受訂座|網上訂座|立即訂座|訂位|預約|book a table|reservations?|reserve|opentable|inline\.app|chope)/i.test(t) &&
         !/(?:不設訂座|暫不接受訂座|walk-?in only|不接受預約|冇訂座)/i.test(t)) {
       return "有訂座";
     }
@@ -955,6 +973,20 @@
   let mapInitialized = false;
   let selectedRating = 5;
   let pendingClipboardText = "";
+
+  ["fHours", "fAvgPrice", "fBooking"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", () => { el.dataset.manual = "1"; });
+    el.addEventListener("change", () => { el.dataset.manual = "1"; });
+  });
+
+  function resetManualFlags() {
+    ["fHours", "fAvgPrice", "fBooking"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) delete el.dataset.manual;
+    });
+  }
 
   function loadPlaces() {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -1054,6 +1086,8 @@
 
             const searchByNameQuery = [p.name, p.region, p.address].filter(Boolean).join(" ");
             const mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchByNameQuery)}`;
+            const openriceQuery = [p.name, p.region].filter(Boolean).join(" ");
+            const openriceLink = `https://www.openrice.com/zh/hongkong/restaurants?what=${encodeURIComponent(openriceQuery)}`;
 
             const hasVisitRecord = Boolean(p.visited || (p.attendees && p.attendees.length > 0) || p.reviewNote);
             let visitedReviewHTML = "";
@@ -1096,6 +1130,7 @@
                 <div class="card-actions">
                   <div style="display:flex; gap:12px; flex-wrap:wrap;">
                     <a href="${mapLink}" target="_blank" rel="noopener">🗺️ Google Map 搜尋店名</a>
+                    <a href="${openriceLink}" target="_blank" rel="noopener">🍽️ 在 OpenRice 搜尋店名</a>
                   </div>
                   <div style="display:flex; gap:6px;">
                     <button class="btn-ghost btn-sm" onclick="editPlace('${p.id}')">編輯</button>
@@ -1313,6 +1348,7 @@
   window.editPlace = function (id) {
     const p = places.find((item) => item.id === id);
     if (!p) return;
+    resetManualFlags();
     document.getElementById("modalTitle").textContent = "編輯餐廳資料";
     document.getElementById("editId").value = p.id;
     document.getElementById("fName").value = p.name;
@@ -1326,6 +1362,7 @@
     document.getElementById("fLat").value = p.lat ?? "";
     document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
+    document.getElementById("parseStatusTip").textContent = "提示：直接全選複製 Google Maps 餐廳頁面文字貼入嚟，抽出地址、簡化營業時間同人均消費最準確。";
     document.getElementById("addModal").classList.add("open");
   };
 
@@ -1387,17 +1424,90 @@
     }
   }
 
+  async function fetchPlaceWebSnippet(name, address, region) {
+    const query = [name, address, region, "香港"].filter(Boolean).join(" ").trim();
+    if (!query) return "";
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      const searchUrl = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+      const res = await fetch(searchUrl, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) return "";
+      const text = await res.text();
+      return (text || "").slice(0, 6000);
+    } catch {
+      return "";
+    }
+  }
+
+  async function autoUpdatePlaceDetailsFromInput(externalText = "") {
+    const name = document.getElementById("fName").value.trim();
+    const address = document.getElementById("fAddress").value.trim();
+    const region = document.getElementById("fRegion").value;
+    const category = document.getElementById("fCategory").value;
+
+    if (!name && !address && !externalText) return;
+
+    const hoursEl = document.getElementById("fHours");
+    const priceEl = document.getElementById("fAvgPrice");
+    const bookingEl = document.getElementById("fBooking");
+
+    const snippet = externalText ? "" : await fetchPlaceWebSnippet(name, address, region);
+    const combined = [externalText, name, address, region, snippet].filter(Boolean).join("\n");
+
+    if (!hoursEl.dataset.manual) {
+      const hoursMatch = combined.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*([^\n\r]{4,80}?\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}[^\n\r]{0,30})/i);
+      const rawHours = hoursMatch ? hoursMatch[1] : (combined.match(/\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}/)?.[0] || "");
+      const simplified = simplifyHours(rawHours);
+      if (simplified) {
+        hoursEl.value = simplified;
+      }
+    }
+
+    if (!priceEl.dataset.manual) {
+      const extractedPrice = extractAvgPriceFromText(combined);
+      priceEl.value = extractedPrice || CUISINE_PRICE_FALLBACK[category] || "$100 - $200";
+    }
+
+    if (!bookingEl.dataset.manual) {
+      bookingEl.value = detectBookingFromText(combined);
+    }
+  }
+
   let addressAutoTimer = null;
   document.getElementById("fAddress").addEventListener("input", () => {
     syncRegionFromAddressInput();
     clearTimeout(addressAutoTimer);
     addressAutoTimer = setTimeout(() => {
       autoFillLatLngFromAddress();
-    }, 500);
+      autoUpdatePlaceDetailsFromInput();
+    }, 550);
   });
-  document.getElementById("fAddress").addEventListener("change", autoFillLatLngFromAddress);
+  document.getElementById("fAddress").addEventListener("change", () => {
+    autoFillLatLngFromAddress();
+    autoUpdatePlaceDetailsFromInput();
+  });
   document.getElementById("fAddress").addEventListener("paste", () => {
-    setTimeout(autoFillLatLngFromAddress, 60);
+    setTimeout(() => {
+      autoFillLatLngFromAddress();
+      autoUpdatePlaceDetailsFromInput();
+    }, 80);
+  });
+
+  document.getElementById("fName").addEventListener("change", () => {
+    autoUpdatePlaceDetailsFromInput();
+  });
+  document.getElementById("fName").addEventListener("blur", () => {
+    autoUpdatePlaceDetailsFromInput();
+  });
+
+  document.getElementById("fCategory").addEventListener("change", () => {
+    const priceEl = document.getElementById("fAvgPrice");
+    const category = document.getElementById("fCategory").value;
+    if (!priceEl.dataset.manual && !priceEl.value.trim()) {
+      priceEl.value = CUISINE_PRICE_FALLBACK[category] || "";
+    }
   });
 
   async function lookupAddressAndCoords(autoSilent = false) {
@@ -1421,14 +1531,13 @@
       if (found) {
         document.getElementById("fLat").value = found.lat;
         document.getElementById("fLng").value = found.lng;
-        if (btn) {
-          btn.textContent = "✅ 已填入";
-          setTimeout(() => (btn.textContent = prevText), 1800);
-        }
-        return true;
       }
-      if (btn) btn.textContent = prevText;
-      return false;
+      await autoUpdatePlaceDetailsFromInput();
+      if (btn) {
+        btn.textContent = "✅ 已更新";
+        setTimeout(() => (btn.textContent = prevText), 1800);
+      }
+      return true;
     } catch {
       if (btn) btn.textContent = prevText;
       return false;
@@ -1442,26 +1551,6 @@
     const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     window.open(url, "_blank", "noopener");
   });
-
-  async function fetchWebsiteText(url) {
-    if (/instagram\.com|facebook\.com|threads\.net|maps\.app\.goo\.gl/i.test(url)) {
-      return "";
-    }
-    try {
-      const cleanUrl = url.replace(/^https?:\/\//i, "");
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch(`https://r.jina.ai/http://${cleanUrl}`, {
-        signal: controller.signal
-      });
-      clearTimeout(timer);
-      if (!res.ok) return "";
-      const text = await res.text();
-      return (text || "").slice(0, 7000);
-    } catch {
-      return "";
-    }
-  }
 
   function detectCategoryFromText(text) {
     const t = (text || "").toLowerCase();
@@ -1494,7 +1583,7 @@
 
     const dishKeywords = /(?:和牛|牛扒|意粉|拉麵|船麵|刺身|壽司|丼|漢堡|蛋撻|窩夫|梳乎厘|咖喱|烤餅|炸雞|部隊鍋|烤肉|火鍋|雞煲|點心|燒味|雲吞麵|河粉|海南雞|冬蔭功|提拉米蘇|tiramisu|pasta|burger|ramen|latte|steak)/i;
     for (const line of lines) {
-      if (line.length > 40 || /http|www\.|地址|營業時間|電話|訂座|follow|share/i.test(line)) continue;
+      if (line.length > 40 || /http|www\.|地址|營業時間|電話|訂座|follow|share|google maps/i.test(line)) continue;
       if (dishKeywords.test(line) && line.length <= 24) {
         candidates.push(line);
       }
@@ -1512,84 +1601,67 @@
     return unique.slice(0, 2).join("、");
   }
 
-  function extractNameFromUrlSlug(url) {
-    try {
-      const u = new URL(url);
-      const parts = u.pathname.split("/").filter(Boolean);
-      const last = parts[parts.length - 1] || "";
-      if (!last || /^[p|reel|tv|stories]$/i.test(last) || /^[A-Za-z0-9_-]{8,}$/.test(last)) {
-        return "";
-      }
-      const decoded = decodeURIComponent(last)
-        .replace(/[-_]+/g, " ")
-        .replace(/\.(html?|php|aspx?)$/i, "")
-        .trim();
-      if (decoded.length >= 2 && decoded.length <= 35 && !/^\d+$/.test(decoded)) {
-        return decoded;
-      }
-      return "";
-    } catch {
-      return "";
+  function extractGoogleMapsName(rawText) {
+    const text = (rawText || "").trim();
+    if (!text) return "";
+
+    const placeMatch = text.match(/google\.[^\/\s]+\/maps\/place\/([^\/?#]+)/i);
+    if (placeMatch && placeMatch[1]) {
+      const decoded = decodeURIComponent(placeMatch[1]).replace(/\+/g, " ").trim();
+      if (decoded && decoded.length <= 45) return decoded;
     }
+
+    const lines = text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) =>
+        l &&
+        !/^https?:\/\//i.test(l) &&
+        !/^(方向|路線|儲存|分享|傳送至手機|評論|相片|關於|總覽|地圖|Directions|Save|Share|Reviews|Photos|Overview)$/i.test(l) &&
+        !/^\d+(\.\d+)?\s*\(\d[\d,]*\)/.test(l) &&
+        !/(?:營業時間|地址|電話|訂座|預約)/i.test(l)
+      );
+
+    if (lines.length > 0) {
+      const first = lines[0].replace(/\s*[·|｜]\s*Google\s*Maps.*$/i, "").trim();
+      if (first.length >= 2 && first.length <= 40) return first;
+    }
+
+    return "";
   }
 
-  async function parseRawInput(rawText) {
+  async function parseGoogleMapsInput(rawText) {
     const raw = (rawText || "").trim();
     if (!raw) return;
 
+    const tipEl = document.getElementById("parseStatusTip");
     const parseBtn = document.getElementById("parseBtn");
-    const origBtnText = parseBtn ? parseBtn.textContent : "解析";
-    if (parseBtn) parseBtn.textContent = "分析中...";
+    const origBtnText = parseBtn ? parseBtn.textContent : "解析 Google Maps 資料";
+    if (parseBtn) parseBtn.textContent = "解析中...";
 
     try {
-      const urlMatch = raw.match(/https?:\/\/[^\s]+/i);
-      const foundUrl = urlMatch ? urlMatch[0] : "";
-
-      let webText = "";
-      if (foundUrl) {
-        webText = await fetchWebsiteText(foundUrl);
+      const isShortGmapUrlOnly = /^https?:\/\/maps\.app\.goo\.gl\/[^\s]+$/i.test(raw);
+      if (isShortGmapUrlOnly && tipEl) {
+        tipEl.textContent = "偵測到 Google Maps 短連結：瀏覽器未能直接展開短連結全文，建議順手複製 Google Maps 餐廳頁文字貼入嚟，抽出資料會更齊全。";
       }
 
-      const combinedText = [raw, webText].filter(Boolean).join("\n");
-
-      const detectedRegion = detectRegionFromText(combinedText);
+      const detectedRegion = detectRegionFromText(raw);
       if (detectedRegion) {
         document.getElementById("fRegion").value = detectedRegion;
       }
 
-      const detectedCat = detectCategoryFromText(combinedText);
+      const detectedCat = detectCategoryFromText(raw);
       if (detectedCat) {
         document.getElementById("fCategory").value = detectedCat;
       }
 
-      // 營業時間提取並簡化
-      const hoursMatch = combinedText.match(/(?:營業時間|時間|open|hours)?\s*[:：]?\s*([^\n\r]{5,80}?\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}[^\n\r]{0,30})/i);
-      if (hoursMatch && !document.getElementById("fHours").value.trim()) {
-        document.getElementById("fHours").value = simplifyHours(hoursMatch[1]);
-      } else if (!document.getElementById("fHours").value.trim()) {
-        const plainRange = combinedText.match(/\d{1,2}:\d{2}\s*[-~–—至到]\s*\d{1,2}:\d{2}/);
-        if (plainRange) {
-          document.getElementById("fHours").value = simplifyHours(plainRange[0]);
-        }
-      }
-
-      // 平均每人消費額
-      const avgPrice = extractAvgPriceFromText(combinedText);
-      if (avgPrice && !document.getElementById("fAvgPrice").value.trim()) {
-        document.getElementById("fAvgPrice").value = avgPrice;
-      }
-
-      // 訂座功能
-      document.getElementById("fBooking").value = detectBookingFromText(combinedText);
-
-      // 地址與自動分區
       if (!document.getElementById("fAddress").value.trim()) {
-        const addrLabelMatch = combinedText.match(/(?:地址|address)\s*[:：]\s*([^\n\r]{4,65})/i);
+        const addrLabelMatch = raw.match(/(?:地址|address)\s*[:：]?\s*([^\n\r]{4,70})/i);
         if (addrLabelMatch) {
           document.getElementById("fAddress").value = addrLabelMatch[1].trim();
           syncRegionFromAddressInput();
-        } else if (webText) {
-          const streetMatch = webText.match(/([^\n\r]{2,20}(?:道|街|路|徑|坊|圍|臺|里)[^\n\r]{1,25}(?:號|地下|地舖|樓|室|商場)[^\n\r]{0,15})/);
+        } else {
+          const streetMatch = raw.match(/([^\n\r]{2,20}(?:道|街|路|徑|坊|圍|臺|里)[^\n\r]{1,25}(?:號|地下|地舖|樓|室|商場)[^\n\r]{0,15})/);
           if (streetMatch) {
             document.getElementById("fAddress").value = streetMatch[1].trim();
             syncRegionFromAddressInput();
@@ -1597,63 +1669,12 @@
         }
       }
 
-      // 主打菜式
-      const mainDish = extractMainDishFromText(combinedText);
+      const mainDish = extractMainDishFromText(raw);
       if (mainDish && !document.getElementById("fMainDish").value.trim()) {
         document.getElementById("fMainDish").value = mainDish;
       }
 
-      const textWithoutUrl = raw.replace(/https?:\/\/[^\s]+/gi, " ").trim();
-      const lines = textWithoutUrl
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith("#"));
-
-      function cleanCandidateName(str) {
-        let s = (str || "").trim();
-        s = s.replace(/^(店名|餐廳|舖名|名稱|restaurant|shop|place)\s*[:：\-]\s*/i, "");
-        s = s.replace(/^📍\s*/, "");
-        s = s.replace(/@[a-zA-Z0-9._]+/g, "");
-        s = s.split(/\s*[·|｜／/—–-]\s*/)[0].trim();
-        s = s.replace(/^[^\p{L}\p{N}(（]+|[^\p{L}\p{N})）!！?？]+$/gu, "").trim();
-        return s;
-      }
-
-      let extractedName = "";
-      for (const line of lines) {
-        if (/^(店名|餐廳|舖名|名稱)\s*[:：]/i.test(line) || line.includes("📍")) {
-          const candidate = cleanCandidateName(line);
-          if (candidate && candidate.length <= 40) {
-            extractedName = candidate;
-            break;
-          }
-        }
-      }
-
-      if (!extractedName && lines.length > 0) {
-        const firstLine = lines[0];
-        if (firstLine.length <= 45 && !/[。！!？?]$/.test(firstLine)) {
-          const candidate = cleanCandidateName(firstLine);
-          if (candidate && candidate.length <= 35) {
-            extractedName = candidate;
-          }
-        }
-      }
-
-      if (!extractedName && webText) {
-        const titleLine = webText
-          .split(/\r?\n/)
-          .map((l) => l.replace(/^#+\s*/, "").trim())
-          .find((l) => l && l.length >= 2 && l.length <= 35 && !/403|404|error|access denied|just a moment/i.test(l));
-        if (titleLine) {
-          extractedName = cleanCandidateName(titleLine);
-        }
-      }
-
-      if (!extractedName && foundUrl) {
-        extractedName = extractNameFromUrlSlug(foundUrl);
-      }
-
+      const extractedName = extractGoogleMapsName(raw);
       const nameInput = document.getElementById("fName");
       if (extractedName && !nameInput.value.trim()) {
         nameInput.value = extractedName;
@@ -1661,12 +1682,16 @@
 
       const noteInput = document.getElementById("fNote");
       if (!noteInput.value.trim()) {
-        const restLines = lines.slice(1).join("\n").trim();
-        noteInput.value = restLines || textWithoutUrl;
+        const cleanedNote = raw.replace(/https?:\/\/[^\s]+/gi, "").trim();
+        if (cleanedNote && cleanedNote !== extractedName) {
+          noteInput.value = cleanedNote.slice(0, 200);
+        }
       }
 
-      if ((nameInput.value.trim() || document.getElementById("fAddress").value.trim())) {
-        await lookupAddressAndCoords(true);
+      await autoUpdatePlaceDetailsFromInput(raw);
+
+      if (nameInput.value.trim() || document.getElementById("fAddress").value.trim()) {
+        await autoFillLatLngFromAddress();
       }
     } finally {
       if (parseBtn) parseBtn.textContent = origBtnText;
@@ -1674,7 +1699,12 @@
   }
 
   document.getElementById("parseBtn").addEventListener("click", () => {
-    parseRawInput(document.getElementById("pasteRaw").value);
+    parseGoogleMapsInput(document.getElementById("pasteRaw").value);
+  });
+
+  document.getElementById("clearPasteBtn").addEventListener("click", () => {
+    document.getElementById("pasteRaw").value = "";
+    document.getElementById("parseStatusTip").textContent = "提示：直接全選複製 Google Maps 餐廳頁面文字貼入嚟，抽出地址、簡化營業時間同人均消費最準確。";
   });
 
   document.getElementById("geocodeBtn").addEventListener("click", () => {
@@ -1775,15 +1805,17 @@
   });
 
   function openAddModalWithPrefill(sharedText = "") {
+    resetManualFlags();
     document.getElementById("modalTitle").textContent = "記低「遲啲食」餐廳";
     document.getElementById("editId").value = "";
     ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fAvgPrice", "fLat", "fLng", "fNote"].forEach(
       (id) => (document.getElementById(id).value = "")
     );
     document.getElementById("fBooking").value = "未見訂座";
+    document.getElementById("parseStatusTip").textContent = "提示：直接全選複製 Google Maps 餐廳頁面文字貼入嚟，抽出地址、簡化營業時間同人均消費最準確。";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
-      parseRawInput(sharedText);
+      parseGoogleMapsInput(sharedText);
     }
     document.getElementById("addModal").classList.add("open");
   }
