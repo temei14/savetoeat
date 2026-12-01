@@ -507,6 +507,21 @@
       margin-bottom: 14px;
     }
 
+    #pinPickerWrap {
+      display: none;
+      background: #fff8e6;
+      border: 1px solid #f0c36d;
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 14px;
+    }
+
+    #pickerMap {
+      height: 230px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
     .empty {
       text-align: center;
       padding: 42px 16px;
@@ -607,13 +622,13 @@
     </h2>
 
     <div class="field" style="background:#f8f7f4; padding:10px; border-radius:10px;">
-      <label>🗺️ 貼上 Google Maps 連結／餐廳資料頁文字（自動抽店名、精準經緯度、地址、地區、營業時間、人均消費及訂座）</label>
-      <textarea id="pasteRaw" rows="3" placeholder="貼上 Google Maps 連結（例如 https://maps.app.goo.gl/... 或 /maps/place/...）或餐廳頁文字..."></textarea>
+      <label>🗺️ 貼上 Google Maps 連結／餐廳資料頁文字（自動抽店名、地址、地區、營業時間、人均消費及訂座）</label>
+      <textarea id="pasteRaw" rows="3" placeholder="貼上 Google Maps 連結或餐廳頁文字..."></textarea>
       <div class="geo-row" style="margin-top:8px;">
         <button type="button" class="btn-primary btn-sm" id="parseBtn">解析 Google Maps 資料</button>
         <button type="button" class="btn-ghost btn-sm" id="clearPasteBtn">清空貼文</button>
       </div>
-      <div class="helper-tip" id="parseStatusTip">提示：貼上 Google Maps 連結後會優先讀取網址坐標，並結合香港政府「地理資訊地圖」資料庫定位地址與大廈。</div>
+      <div class="helper-tip" id="parseStatusTip">提示：定位會忽略樓層與室號，只解析大廈、商場或街號／街道；若查唔到精準坐標，唔會填錯地區預設中心點，會提示喺地圖點選。</div>
     </div>
 
     <input type="hidden" id="editId" />
@@ -675,22 +690,35 @@
     </div>
 
     <div class="field">
-      <label>Google Map 地址（填寫後經香港政府地理資訊地圖自動更新地區與經緯度）</label>
+      <label>Google Map 地址（自動忽略樓層，只抽大廈／商場／街號定位）</label>
       <div class="geo-row">
-        <input type="text" id="fAddress" placeholder="例如：銅鑼灣駱克道463-483號銅鑼灣廣場二期..." />
+        <input type="text" id="fAddress" placeholder="例如：463-464 Lockhart Rd, Causeway Bay, Hong Kong Island" />
         <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址</button>
       </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label>緯度 (Lat · Google Map / 香港地理資訊地圖)</label>
-        <input type="number" step="any" id="fLat" placeholder="例如：22.280518" />
+        <label>緯度 (Lat)</label>
+        <input type="number" step="any" id="fLat" placeholder="未定位時留空或喺地圖揀" />
       </div>
       <div class="field">
-        <label>經度 (Lng · Google Map / 香港地理資訊地圖)</label>
-        <input type="number" step="any" id="fLng" placeholder="例如：114.182212" />
+        <label>經度 (Lng)</label>
+        <div class="geo-row">
+          <input type="number" step="any" id="fLng" placeholder="未定位時留空或喺地圖揀" />
+          <button type="button" class="btn-map btn-sm" id="openPinPickerBtn" style="white-space:nowrap;">📍 地圖揀</button>
+        </div>
       </div>
+    </div>
+
+    <div id="pinPickerWrap">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+        <span id="pinPickerMsg" style="font-size:0.82rem; font-weight:600; color:#b87a00;">
+          ⚠️ 未找到精準地址，請直接點擊地圖或拖曳圖釘標記餐廳位置
+        </span>
+        <button type="button" class="btn-ghost btn-sm" id="closePinPickerBtn">收起地圖</button>
+      </div>
+      <div id="pickerMap"></div>
     </div>
 
     <div class="grid-2">
@@ -790,13 +818,14 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v15";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v15";
+  const STORAGE_KEY = "somedate_restaurants_v16";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v16";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
-  const REGION_FALLBACK_COORDS = {
+  // 只用作「地圖視野置中參考」，絕不自動寫入為餐廳預設坐標
+  const REGION_VIEW_CENTERS = {
     "中西區": { lat: 22.2866, lng: 114.1500 },
-    "灣仔區": { lat: 22.2775, lng: 114.1757 },
+    "灣仔區": { lat: 22.2795, lng: 114.1815 },
     "東區": { lat: 22.2841, lng: 114.2241 },
     "南區": { lat: 22.2473, lng: 114.1588 },
     "油尖旺區": { lat: 22.3118, lng: 114.1694 },
@@ -863,50 +892,31 @@
     }
   }
 
-  // 直接從 Google Maps URL 或展開後嘅頁面文字抽出精準 WGS84 經緯度
-  function extractCoordsFromGoogleMapsText(text) {
-    const src = text || "";
-    if (!src) return null;
+  // 移除樓層、舖號、室號，只保留街道、街號、大廈／商場與地區
+  function stripFloorAndUnit(text) {
+    let s = ` ${text || ""} `;
 
-    const isValidHkCoord = (lat, lng) =>
-      !Number.isNaN(lat) && !Number.isNaN(lng) &&
-      lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5;
+    s = s.replace(/\b(?:LG|UG|G|B\d*|\d{1,2})\s*\/?\s*F\b/gi, " ");
+    s = s.replace(/\b(?:level|fl|floor|rm|room|suite|unit|shop|flat|tower|block)\s*#?\s*[a-z0-9-]+\b/gi, " ");
 
-    // 1. Google Maps 精準圖釘坐標 !3d22.2805185!4d114.1822125
-    const pinMatches = [...src.matchAll(/!3d(22\.\d+)!4d(11[34]\.\d+)/g)];
-    if (pinMatches.length > 0) {
-      const last = pinMatches[pinMatches.length - 1];
-      const lat = parseFloat(last[1]);
-      const lng = parseFloat(last[2]);
-      if (isValidHkCoord(lat, lng)) {
-        return { lat: parseFloat(lat.toFixed(6)), lng: parseFloat(lng.toFixed(6)) };
-      }
-    }
+    s = s.replace(/\d+\s*(?:至|-|~|–)\s*\d+\s*樓/g, " ");
+    s = s.replace(/\d+\s*(?:字)?樓/g, " ");
+    s = s.replace(/[一二三四五六七八九十百千]+\s*(?:字)?樓/g, " ");
+    s = s.replace(/[A-Za-z0-9-]+\s*室/g, " ");
+    s = s.replace(/[A-Za-z0-9-]+\s*號?\s*舖/g, " ");
+    s = s.replace(/(?:地下|地庫|閣樓|天台|地舖)/g, " ");
 
-    // 2. Google Maps 視角中心 @22.2805185,114.1822125
-    const atMatch = src.match(/@(22\.\d+),(11[34]\.\d+)/);
-    if (atMatch) {
-      const lat = parseFloat(atMatch[1]);
-      const lng = parseFloat(atMatch[2]);
-      if (isValidHkCoord(lat, lng)) {
-        return { lat: parseFloat(lat.toFixed(6)), lng: parseFloat(lng.toFixed(6)) };
-      }
-    }
+    s = s
+      .replace(/\b(?:Rd|rd)\b/g, "Road")
+      .replace(/\b(?:St|st)\b/g, "Street")
+      .replace(/\b(?:Ave|ave)\b/g, "Avenue")
+      .replace(/[,，]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
 
-    // 3. 一般經緯度對 22.280518, 114.182212
-    const pairMatch = src.match(/(22\.\d{4,})\s*[,，]\s*(11[34]\.\d{4,})/);
-    if (pairMatch) {
-      const lat = parseFloat(pairMatch[1]);
-      const lng = parseFloat(pairMatch[2]);
-      if (isValidHkCoord(lat, lng)) {
-        return { lat: parseFloat(lat.toFixed(6)), lng: parseFloat(lng.toFixed(6)) };
-      }
-    }
-
-    return null;
+    return s;
   }
 
-  // 從「牛大人 (銅鑼灣廣場店)」等括號分店名抽出大廈／商場關鍵字供政府地理資訊地圖查詢
   function extractBuildingKeywords(nameStr) {
     const results = [];
     const bracketMatches = [...(nameStr || "").matchAll(/[（(]([^）)]+)[）)]/g)];
@@ -923,7 +933,96 @@
     return [...new Set(results)];
   }
 
-  // 香港地政總署標準 HK1980 Grid (N, E) 轉 WGS84 (lat, lng)（精度 < 1m）
+  // 只抽取「大廈／商場名」及「街號／街道」候選詞（忽略樓層與室號）
+  function extractLocationTargets(name, address, region) {
+    const cleanedAddr = stripFloorAndUnit(address);
+    const noCountryAddr = cleanedAddr
+      .replace(/\b(?:Hong Kong Island|Kowloon|New Territories|Hong Kong|HK)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const zhBuildings = [
+      ...noCountryAddr.matchAll(/([^\s]{2,18}(?:廣場|中心|大廈|商場|花園|城|閣|樓|邨|苑|坊|台|座)(?:[一二三四五六七八九十\d]+期)?)/g)
+    ].map((m) => m[1].trim());
+
+    const enBuildings = [
+      ...noCountryAddr.matchAll(/\b([A-Z][A-Za-z0-9&' -]{2,35}(?:Plaza|Centre|Center|Tower|Building|Arcade|Mall|Court|House|Square|Place)(?:\s+(?:Phase\s*)?[12I]+)?)\b/g)
+    ].map((m) => m[1].trim());
+
+    const enStreetWithNo = (noCountryAddr.match(/\b\d+(?:\s*-\s*\d+)?\s+[A-Za-z0-9' -]{2,30}(?:Road|Street|Avenue|Lane|Drive|Path|Terrace|Way)\b/i) || [])[0] || "";
+    const zhStreetWithNo = (noCountryAddr.match(/[^\s]{1,12}(?:道|街|路|徑|坊|圍|臺|里)\s*\d+(?:\s*-\s*\d+)?\s*號?/) || [])[0] || "";
+
+    const singleDoorEn = enStreetWithNo.replace(/(\d+)\s*-\s*\d+/, "$1").trim();
+    const singleDoorZh = zhStreetWithNo.replace(/(\d+)\s*-\s*\d+/, "$1").trim();
+
+    const enStreetOnly = enStreetWithNo.replace(/^\d+(?:\s*-\s*\d+)?\s+/, "").trim();
+    const zhStreetOnly = zhStreetWithNo.replace(/\s*\d+(?:\s*-\s*\d+)?\s*號?$/, "").trim();
+
+    const bracketBuildings = extractBuildingKeywords(name);
+
+    return [...new Set([
+      ...zhBuildings,
+      ...enBuildings,
+      ...bracketBuildings,
+      zhStreetWithNo,
+      enStreetWithNo,
+      singleDoorZh,
+      singleDoorEn,
+      zhStreetOnly && region ? `${zhStreetOnly} ${region}` : zhStreetOnly,
+      enStreetOnly && region ? `${enStreetOnly} ${region}` : enStreetOnly,
+      noCountryAddr
+    ].map((s) => s.trim()).filter((s) => s.length >= 2))];
+  }
+
+  function parseDirectLatLng(input) {
+    const m = (input || "").match(/^\s*(-?\d{1,2}\.\d+)\s*[,，\s]\s*(-?\d{1,3}\.\d+)\s*$/);
+    if (!m) return null;
+    const lat = parseFloat(m[1]);
+    const lng = parseFloat(m[2]);
+    if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+    if (lat < 22.1 || lat > 22.6 || lng < 113.8 || lng > 114.5) return null;
+    return { lat, lng, source: "直接輸入經緯度" };
+  }
+
+  function extractCoordsFromGoogleMapsText(text) {
+    const src = text || "";
+    if (!src) return null;
+
+    const isValidHkCoord = (lat, lng) =>
+      !Number.isNaN(lat) && !Number.isNaN(lng) &&
+      lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5;
+
+    const pinMatches = [...src.matchAll(/!3d(22\.\d+)!4d(11[34]\.\d+)/g)];
+    if (pinMatches.length > 0) {
+      const last = pinMatches[pinMatches.length - 1];
+      const lat = parseFloat(last[1]);
+      const lng = parseFloat(last[2]);
+      if (isValidHkCoord(lat, lng)) {
+        return { lat: parseFloat(lat.toFixed(6)), lng: parseFloat(lng.toFixed(6)) };
+      }
+    }
+
+    const atMatch = src.match(/@(22\.\d+),(11[34]\.\d+)/);
+    if (atMatch) {
+      const lat = parseFloat(atMatch[1]);
+      const lng = parseFloat(atMatch[2]);
+      if (isValidHkCoord(lat, lng)) {
+        return { lat: parseFloat(lat.toFixed(6)), lng: parseFloat(lng.toFixed(6)) };
+      }
+    }
+
+    const pairMatch = src.match(/(22\.\d{4,})\s*[,，]\s*(11[34]\.\d{4,})/);
+    if (pairMatch) {
+      const lat = parseFloat(pairMatch[1]);
+      const lng = parseFloat(pairMatch[2]);
+      if (isValidHkCoord(lat, lng)) {
+        return { lat: parseFloat(lat.toFixed(6)), lng: parseFloat(lng.toFixed(6)) };
+      }
+    }
+
+    return null;
+  }
+
   function hk80ToWgs84(n, e) {
     const N = parseFloat(n);
     const E = parseFloat(e);
@@ -974,15 +1073,13 @@
     };
   }
 
-  // 香港政府「地理資訊地圖」(CSDI / Location Search API) 查詢
-  async function queryHkGeoDataMap(queryText) {
-    const cleanQ = (queryText || "").trim();
-    if (!cleanQ) return null;
+  async function searchByHkCsdi(q) {
     try {
-      const apiUrl = `https://www.geodata.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(cleanQ)}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4500);
-      const res = await fetch(apiUrl, { signal: controller.signal });
+      const res = await fetch(`https://www.geodata.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`, {
+        signal: controller.signal
+      });
       clearTimeout(timer);
       if (!res.ok) return null;
       const list = await res.json();
@@ -991,59 +1088,166 @@
       const best = list[0];
       let lat = parseFloat(best.lat ?? best.latitude);
       let lng = parseFloat(best.lng ?? best.longitude);
-
       if (Number.isNaN(lat) || Number.isNaN(lng)) {
-        const converted = hk80ToWgs84(best.y ?? best.northing, best.x ?? best.easting);
-        if (converted) {
-          lat = converted.lat;
-          lng = converted.lng;
-        }
+        const c = hk80ToWgs84(best.y ?? best.northing, best.x ?? best.easting);
+        if (c) { lat = c.lat; lng = c.lng; }
       }
-
       if (!Number.isNaN(lat) && !Number.isNaN(lng) && lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5) {
         return {
           lat: parseFloat(lat.toFixed(6)),
           lng: parseFloat(lng.toFixed(6)),
-          address: best.addressZH || best.addressEN || best.nameZH || best.nameEN || "",
-          district: best.districtZH || best.districtEN || ""
+          address: best.addressZH || best.addressEN || best.nameZH || "",
+          district: best.districtZH || best.districtEN || "",
+          source: `香港地理資訊地圖 (${q})`
         };
       }
-      return null;
-    } catch {
-      return null;
-    }
+    } catch {}
+    return null;
   }
 
+  async function searchByNominatim(q) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=hk&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { "Accept": "application/json" }
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const arr = await res.json();
+      if (!Array.isArray(arr) || arr.length === 0) return null;
+      const lat = parseFloat(arr[0].lat);
+      const lng = parseFloat(arr[0].lon);
+      if (!Number.isNaN(lat) && !Number.isNaN(lng) && lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5) {
+        return {
+          lat: parseFloat(lat.toFixed(6)),
+          lng: parseFloat(lng.toFixed(6)),
+          address: arr[0].display_name || "",
+          district: "",
+          source: `OpenStreetMap (${q})`
+        };
+      }
+    } catch {}
+    return null;
+  }
+
+  // 查唔到精準坐標時回傳 ok: false，絕對唔寫入地區預設中心點
   async function resolveCoords({ name, address, region, rawText = "" }) {
-    // 1. 優先由 Google Maps URL / 貼文直接抽精準坐標
+    const directAddr = parseDirectLatLng(address);
+    if (directAddr) return { ok: true, ...directAddr };
+
     const urlCoords = extractCoordsFromGoogleMapsText(`${rawText}\n${address}\n${name}`);
-    if (urlCoords) {
-      return urlCoords;
+    if (urlCoords) return { ok: true, ...urlCoords, source: "Google Maps 網址坐標" };
+
+    const targets = extractLocationTargets(name, address, region);
+
+    for (const q of targets) {
+      const hitHk = await searchByHkCsdi(q);
+      if (hitHk) return { ok: true, ...hitHk };
     }
 
-    // 2. 清理地址與抽出括號大廈名，交由香港政府「地理資訊地圖」查詢
-    const streetOnly = (address || "")
-      .replace(/(?:地下|地舖|地庫|閣樓|\d+\s*[\/／-]?\s*\d*\s*樓|\d+\s*室).*$/g, "")
-      .trim();
-
-    const buildingKeys = extractBuildingKeywords(name);
-    const bareName = (name || "").replace(/[（(][^）)]+[）)]/g, "").trim();
-
-    const candidates = [
-      address,
-      streetOnly && streetOnly !== address ? streetOnly : "",
-      ...buildingKeys,
-      bareName && region ? `${bareName} ${region}` : "",
-      bareName
-    ].filter(Boolean);
-
-    for (const q of candidates) {
-      const hit = await queryHkGeoDataMap(q);
-      if (hit) return hit;
+    for (const q of targets) {
+      const hitOsm = await searchByNominatim(q);
+      if (hitOsm) return { ok: true, ...hitOsm };
     }
 
-    return REGION_FALLBACK_COORDS[region] || { lat: 22.3027, lng: 114.1772 };
+    const viewCenter = REGION_VIEW_CENTERS[region] || { lat: 22.3027, lng: 114.1772 };
+    return {
+      ok: false,
+      center: viewCenter,
+      source: `未找到「${address || name}」的精準坐標`
+    };
   }
+
+  // 表單內嵌地圖點選器
+  let pickerMap = null;
+  let pickerMarker = null;
+
+  function openPinPicker(centerLat, centerLng, message = "") {
+    const wrap = document.getElementById("pinPickerWrap");
+    const msgEl = document.getElementById("pinPickerMsg");
+    if (message && msgEl) {
+      msgEl.style.color = "#b87a00";
+      msgEl.textContent = message;
+    }
+    wrap.style.display = "block";
+
+    const lat = Number.isFinite(centerLat) ? centerLat : 22.2795;
+    const lng = Number.isFinite(centerLng) ? centerLng : 114.1815;
+
+    if (!pickerMap) {
+      pickerMap = L.map("pickerMap").setView([lat, lng], 17);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(pickerMap);
+
+      pickerMap.on("click", (e) => {
+        setPickerCoords(e.latlng.lat, e.latlng.lng);
+      });
+    } else {
+      pickerMap.setView([lat, lng], 17);
+    }
+
+    const curLat = parseFloat(document.getElementById("fLat").value);
+    const curLng = parseFloat(document.getElementById("fLng").value);
+    if (!Number.isNaN(curLat) && !Number.isNaN(curLng)) {
+      placeOrMovePickerMarker(curLat, curLng);
+    } else if (pickerMarker) {
+      pickerMap.removeLayer(pickerMarker);
+      pickerMarker = null;
+    }
+
+    setTimeout(() => pickerMap.invalidateSize(), 120);
+  }
+
+  function placeOrMovePickerMarker(lat, lng) {
+    if (!pickerMap) return;
+    if (!pickerMarker) {
+      pickerMarker = L.marker([lat, lng], { draggable: true }).addTo(pickerMap);
+      pickerMarker.on("dragend", () => {
+        const pos = pickerMarker.getLatLng();
+        setPickerCoords(pos.lat, pos.lng);
+      });
+    } else {
+      pickerMarker.setLatLng([lat, lng]);
+    }
+  }
+
+  function setPickerCoords(lat, lng) {
+    const fixedLat = parseFloat(lat.toFixed(6));
+    const fixedLng = parseFloat(lng.toFixed(6));
+    document.getElementById("fLat").value = fixedLat;
+    document.getElementById("fLng").value = fixedLng;
+    placeOrMovePickerMarker(fixedLat, fixedLng);
+
+    const msgEl = document.getElementById("pinPickerMsg");
+    if (msgEl) {
+      msgEl.style.color = "#248a3d";
+      msgEl.textContent = `✅ 已手動選定位置：${fixedLat}, ${fixedLng}（可繼續拖曳微調）`;
+    }
+    const tipEl = document.getElementById("parseStatusTip");
+    if (tipEl) {
+      tipEl.textContent = `已從地圖選定精準坐標：${fixedLat}, ${fixedLng}`;
+    }
+  }
+
+  document.getElementById("openPinPickerBtn").addEventListener("click", () => {
+    const curLat = parseFloat(document.getElementById("fLat").value);
+    const curLng = parseFloat(document.getElementById("fLng").value);
+    const region = document.getElementById("fRegion").value;
+    const viewCenter = REGION_VIEW_CENTERS[region] || { lat: 22.3027, lng: 114.1772 };
+
+    const lat = !Number.isNaN(curLat) ? curLat : viewCenter.lat;
+    const lng = !Number.isNaN(curLng) ? curLng : viewCenter.lng;
+
+    openPinPicker(lat, lng, "📍 請直接點擊地圖或拖曳圖釘設定精準經緯度：");
+  });
+
+  document.getElementById("closePinPickerBtn").addEventListener("click", () => {
+    document.getElementById("pinPickerWrap").style.display = "none";
+  });
 
   async function autoFillLatLngFromAddress(rawText = "") {
     syncRegionFromAddressInput();
@@ -1053,22 +1257,37 @@
     const pasteVal = document.getElementById("pasteRaw").value.trim();
     if (!address && !name && !pasteVal && !rawText) return;
 
-    const coords = await resolveCoords({
+    const result = await resolveCoords({
       name,
       address,
       region,
       rawText: `${rawText}\n${pasteVal}`
     });
-    if (coords) {
-      document.getElementById("fLat").value = coords.lat;
-      document.getElementById("fLng").value = coords.lng;
-      if (coords.address && !document.getElementById("fAddress").value.trim()) {
-        document.getElementById("fAddress").value = coords.address;
-      }
-      if (coords.district) {
-        const regMatch = detectRegionFromText(coords.district);
+
+    const tipEl = document.getElementById("parseStatusTip");
+
+    if (result.ok) {
+      document.getElementById("fLat").value = result.lat;
+      document.getElementById("fLng").value = result.lng;
+      document.getElementById("pinPickerWrap").style.display = "none";
+      if (result.district) {
+        const regMatch = detectRegionFromText(result.district);
         if (regMatch) document.getElementById("fRegion").value = regMatch;
       }
+      if (tipEl) {
+        tipEl.textContent = `✅ 定位成功（${result.source}）：${result.lat}, ${result.lng}`;
+      }
+    } else {
+      document.getElementById("fLat").value = "";
+      document.getElementById("fLng").value = "";
+      if (tipEl) {
+        tipEl.textContent = `⚠️ ${result.source}，未填寫預設中心點，請喺地圖點選。`;
+      }
+      openPinPicker(
+        result.center.lat,
+        result.center.lng,
+        `⚠️ 找不到「${address || name}」的精準位置，請直接點擊下方地圖標記：`
+      );
     }
   }
 
@@ -1193,9 +1412,7 @@
         if (body && /openrice/i.test(body)) {
           return body;
         }
-      } catch {
-        // 繼續下一個查詢
-      }
+      } catch {}
     }
     return "";
   }
@@ -1294,7 +1511,8 @@
   }
 
   function getDistanceMeters(lat1, lon1, lat2, lon2) {
-    if (!lat1 || !lon1 || !lat2 || !lon2) return null;
+    if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null;
+    if (Number.isNaN(parseFloat(lat2)) || Number.isNaN(parseFloat(lng2 = lon2))) return null;
     const R = 6371e3;
     const toRad = (d) => (d * Math.PI) / 180;
     const dLat = toRad(lat2 - lat1);
@@ -1474,6 +1692,7 @@
     }
 
     getFilteredPlaces().forEach((p) => {
+      if (p.lat == null || p.lng == null || p.lat === "" || p.lng === "") return;
       const lat = parseFloat(p.lat);
       const lng = parseFloat(p.lng);
       if (Number.isNaN(lat) || Number.isNaN(lng)) return;
@@ -1654,7 +1873,8 @@
     document.getElementById("fLat").value = p.lat ?? "";
     document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
-    document.getElementById("parseStatusTip").textContent = "提示：貼上 Google Maps 連結後會優先讀取網址坐標，並結合香港政府「地理資訊地圖」資料庫定位地址與大廈。";
+    document.getElementById("pinPickerWrap").style.display = "none";
+    document.getElementById("parseStatusTip").textContent = "提示：定位會忽略樓層與室號，只解析大廈、商場或街號／街道；若查唔到精準坐標，唔會填錯地區預設中心點，會提示喺地圖點選。";
     document.getElementById("addModal").classList.add("open");
   };
 
@@ -1742,14 +1962,7 @@
     if (btn) btn.textContent = "查詢中...";
 
     try {
-      const found = await resolveCoords({ name, address, region, rawText: pasteVal });
-      if (found) {
-        document.getElementById("fLat").value = found.lat;
-        document.getElementById("fLng").value = found.lng;
-        if (found.address && !document.getElementById("fAddress").value.trim()) {
-          document.getElementById("fAddress").value = found.address;
-        }
-      }
+      await autoFillLatLngFromAddress(pasteVal);
       await autoUpdatePlaceDetailsFromInput();
       if (btn) {
         btn.textContent = "✅ 已更新";
@@ -1872,7 +2085,7 @@
       let expandedText = raw;
       const urlMatch = raw.match(/https?:\/\/[^\s]+/i);
       if (urlMatch && /google\.[^\/\s]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps/i.test(urlMatch[0])) {
-        if (tipEl) tipEl.textContent = "正在展開 Google Maps 連結並擷取精準坐標與地址...";
+        if (tipEl) tipEl.textContent = "正在展開 Google Maps 連結並擷取資料...";
         const pageSnippet = await fetchUrlPageSnippet(urlMatch[0]);
         if (pageSnippet) {
           expandedText = `${raw}\n${pageSnippet}`;
@@ -1916,14 +2129,6 @@
 
       await autoUpdatePlaceDetailsFromInput(expandedText);
       await autoFillLatLngFromAddress(expandedText);
-
-      if (tipEl) {
-        const latVal = document.getElementById("fLat").value;
-        const lngVal = document.getElementById("fLng").value;
-        tipEl.textContent = latVal && lngVal
-          ? `已更新經緯度（${latVal}, ${lngVal}）及餐廳資料。`
-          : "已嘗試解析；如 Google Maps 短連結受限未展開，建議直接複製頁面文字貼入。";
-      }
     } finally {
       if (parseBtn) parseBtn.textContent = origBtnText;
     }
@@ -1946,7 +2151,7 @@
 
   document.getElementById("clearPasteBtn").addEventListener("click", () => {
     document.getElementById("pasteRaw").value = "";
-    document.getElementById("parseStatusTip").textContent = "提示：貼上 Google Maps 連結後會優先讀取網址坐標，並結合香港政府「地理資訊地圖」資料庫定位地址與大廈。";
+    document.getElementById("parseStatusTip").textContent = "提示：定位會忽略樓層與室號，只解析大廈、商場或街號／街道；若查唔到精準坐標，唔會填錯地區預設中心點，會提示喺地圖點選。";
   });
 
   document.getElementById("geocodeBtn").addEventListener("click", () => {
@@ -1972,12 +2177,24 @@
 
     if (Number.isNaN(lat) || Number.isNaN(lng)) {
       const resolved = await resolveCoords({ name, address, region, rawText: pasteVal });
-      lat = resolved.lat;
-      lng = resolved.lng;
+      if (resolved.ok) {
+        lat = resolved.lat;
+        lng = resolved.lng;
+      } else {
+        openPinPicker(
+          resolved.center.lat,
+          resolved.center.lng,
+          "⚠️ 尚未定位成功，請先喺地圖點選位置再按儲存（或留空直接儲存）："
+        );
+        const saveWithoutCoords = confirm("呢間餐廳仲未有精準經緯度。按「取消」返去地圖點選位置；按「確定」先唔設地圖圖釘直接儲存。");
+        if (!saveWithoutCoords) return;
+        lat = null;
+        lng = null;
+      }
     }
 
-    const finalLat = Number.isNaN(lat) ? (existing && !Number.isNaN(parseFloat(existing.lat)) ? parseFloat(existing.lat) : 22.3027) : lat;
-    const finalLng = Number.isNaN(lng) ? (existing && !Number.isNaN(parseFloat(existing.lng)) ? parseFloat(existing.lng) : 114.1772) : lng;
+    const finalLat = lat !== null && !Number.isNaN(lat) ? lat : null;
+    const finalLng = lng !== null && !Number.isNaN(lng) ? lng : null;
     const simplifiedHours = simplifyHours(document.getElementById("fHours").value.trim());
 
     const item = {
@@ -2054,7 +2271,8 @@
     ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fAvgPrice", "fBooking", "fLat", "fLng", "fNote"].forEach(
       (id) => (document.getElementById(id).value = "")
     );
-    document.getElementById("parseStatusTip").textContent = "提示：貼上 Google Maps 連結後會優先讀取網址坐標，並結合香港政府「地理資訊地圖」資料庫定位地址與大廈。";
+    document.getElementById("pinPickerWrap").style.display = "none";
+    document.getElementById("parseStatusTip").textContent = "提示：定位會忽略樓層與室號，只解析大廈、商場或街號／街道；若查唔到精準坐標，唔會填錯地區預設中心點，會提示喺地圖點選。";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
       parseGoogleMapsInput(sharedText);
