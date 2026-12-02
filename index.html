@@ -559,7 +559,6 @@
     <input type="text" id="searchInput" placeholder="搜尋餐廳、主打菜式、地區或人物（例如：東南亞 灣仔、娘娘）..." />
   </div>
 
-  <!-- 狀態篩選列 -->
   <div class="filter-row" id="statusChips">
     <div class="chip status-active" data-status="ALL">全部狀態</div>
     <div class="chip" data-status="PERSON:娘娘">👑 娘娘已吃</div>
@@ -568,7 +567,6 @@
     <div class="chip" data-status="NEARBY">🚶 1km 內</div>
   </div>
 
-  <!-- 菜系篩選列 -->
   <div class="filter-row" id="cuisineChips">
     <div class="chip active" data-cuisine="ALL">全部菜系</div>
     <div class="chip" data-cuisine="港式">港式</div>
@@ -597,7 +595,6 @@
   <button class="nav-item" data-tab="planner">🎲 今日食乜</button>
 </nav>
 
-<!-- 剪貼簿偵測到網址時彈出詢問 Modal -->
 <div class="modal-backdrop" id="clipConfirmModal">
   <div class="modal">
     <h2>
@@ -613,7 +610,6 @@
   </div>
 </div>
 
-<!-- 新增 / 編輯餐廳 Modal -->
 <div class="modal-backdrop" id="addModal">
   <div class="modal">
     <h2>
@@ -628,7 +624,7 @@
         <button type="button" class="btn-primary btn-sm" id="parseBtn">解析資料</button>
         <button type="button" class="btn-ghost btn-sm" id="clearPasteBtn">清空貼文</button>
       </div>
-      <div class="helper-tip" id="parseStatusTip">提示：輸入店名唔會提前亂填經緯度；填好地址後按「🔍 查地址」會忽略樓層只抽大廈／商場／街號定位，查唔到會提示喺地圖點選。</div>
+      <div class="helper-tip" id="parseStatusTip">提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。</div>
     </div>
 
     <input type="hidden" id="editId" />
@@ -636,7 +632,7 @@
     <div class="field">
       <label>餐廳名稱 *</label>
       <div class="geo-row">
-        <input type="text" id="fName" placeholder="例如：牛大人 (銅鑼灣廣場店)" />
+        <input type="text" id="fName" placeholder="例如：Sabatini / 牛大人" />
         <button type="button" class="btn-map btn-sm" id="gmapSearchBtn" style="white-space:nowrap;">🗺️ 開 Google Map</button>
       </div>
     </div>
@@ -692,7 +688,7 @@
     <div class="field">
       <label>地址（輸入後按「🔍 查地址」定位，自動忽略樓層）</label>
       <div class="geo-row">
-        <input type="text" id="fAddress" placeholder="例如：463-464 Lockhart Rd, Causeway Bay, Hong Kong Island" />
+        <input type="text" id="fAddress" placeholder="例如：九龍尖東麼地道69號" />
         <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址</button>
       </div>
     </div>
@@ -758,7 +754,6 @@
   </div>
 </div>
 
-<!-- 打卡食評 Modal -->
 <div class="modal-backdrop" id="visitModal">
   <div class="modal">
     <h2>
@@ -800,7 +795,6 @@
   </div>
 </div>
 
-<!-- 今日食乜 Modal -->
 <div class="modal-backdrop" id="plannerModal">
   <div class="modal">
     <h2>
@@ -818,17 +812,16 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v17";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v17";
+  const STORAGE_KEY = "somedate_restaurants_v19";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v19";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
-  // 只作地圖視野置中參考，絕不自動填入為餐廳座標
   const REGION_VIEW_CENTERS = {
     "中西區": { lat: 22.2866, lng: 114.1500 },
     "灣仔區": { lat: 22.2795, lng: 114.1815 },
     "東區": { lat: 22.2841, lng: 114.2241 },
     "南區": { lat: 22.2473, lng: 114.1588 },
-    "油尖旺區": { lat: 22.3118, lng: 114.1694 },
+    "油尖旺區": { lat: 22.2988, lng: 114.1755 },
     "深水埗區": { lat: 22.3302, lng: 114.1622 },
     "九龍城區": { lat: 22.3282, lng: 114.1915 },
     "黃大仙區": { lat: 22.3418, lng: 114.1930 },
@@ -849,7 +842,7 @@
     { region: "灣仔區", keys: ["灣仔區", "灣仔", "銅鑼灣", "天后", "大坑", "跑馬地", "渣甸山", "wan chai", "wanchai", "causeway bay", "tin hau", "tai hang", "happy valley"] },
     { region: "東區", keys: ["東區", "北角", "炮台山", "鰂魚涌", "太古", "太古城", "西灣河", "筲箕灣", "柴灣", "小西灣", "杏花邨", "north point", "fortress hill", "quarry bay", "tai koo", "taikoo", "sai wan ho", "shau kei wan", "chai wan"] },
     { region: "南區", keys: ["南區", "香港仔", "鴨脷洲", "赤柱", "黃竹坑", "數碼港", "淺水灣", "深水灣", "薄扶林", "華富", "aberdeen", "ap lei chau", "stanley", "wong chuk hang", "cyberport", "repulse bay", "pok fu lam"] },
-    { region: "油尖旺區", keys: ["油尖旺區", "油尖旺", "尖沙咀", "佐敦", "油麻地", "旺角", "太子", "大角咀", "奧運", "柯士甸", "西九龍", "tsim sha tsui", "jordan", "yau ma tei", "mong kok", "mongkok", "prince edward", "tai kok tsui", "olympic", "austin"] },
+    { region: "油尖旺區", keys: ["油尖旺區", "油尖旺", "尖沙咀東", "尖沙咀", "尖東", "佐敦", "油麻地", "旺角", "太子", "大角咀", "奧運", "柯士甸", "西九龍", "麼地道", "tsim sha tsui east", "tsim sha tsui", "tst", "mody road", "jordan", "yau ma tei", "mong kok", "mongkok", "prince edward", "tai kok tsui", "olympic", "austin"] },
     { region: "深水埗區", keys: ["深水埗區", "深水埗", "長沙灣", "荔枝角", "美孚", "石硤尾", "南昌", "sham shui po", "cheung sha wan", "lai chi kok", "mei foo", "shek kip mei", "nam cheong"] },
     { region: "九龍城區", keys: ["九龍城區", "九龍城", "土瓜灣", "紅磡", "何文田", "啟德", "九龍塘", "黃埔", "馬頭圍", "kowloon city", "to kwa wan", "hung hom", "ho man tin", "kai tak", "kowloon tong", "whampoa"] },
     { region: "黃大仙區", keys: ["黃大仙區", "黃大仙", "鑽石山", "新蒲崗", "慈雲山", "樂富", "彩虹", "牛池灣", "wong tai sin", "diamond hill", "san po kong", "tsz wan shan", "lok fu", "choi hung"] },
@@ -863,6 +856,19 @@
     { region: "屯門區", keys: ["屯門區", "屯門", "兆康", "藍地", "黃金海岸", "tuen mun", "siu hong"] },
     { region: "元朗區", keys: ["元朗區", "元朗", "天水圍", "錦上路", "錦田", "洪水橋", "流浮山", "yuen long", "tin shui wai", "kam sheung road"] },
     { region: "離島區", keys: ["離島區", "東涌", "長洲", "南丫島", "坪洲", "大嶼山", "愉景灣", "梅窩", "機場", "tung chung", "cheung chau", "lamma", "peng chau", "lantau", "discovery bay", "mui wo"] }
+  ];
+
+  const STRIP_PREFIX_AREAS = [
+    "香港島", "港島", "九龍", "新界", "離島",
+    "中西區", "灣仔區", "東區", "南區", "油尖旺區", "深水埗區", "九龍城區", "黃大仙區", "觀塘區",
+    "荃灣區", "葵青區", "沙田區", "大埔區", "北區", "西貢區", "屯門區", "元朗區", "離島區",
+    "中環", "上環", "西營盤", "堅尼地城", "金鐘", "灣仔", "銅鑼灣", "天后", "大坑", "跑馬地",
+    "北角", "炮台山", "鰂魚涌", "太古", "西灣河", "筲箕灣", "柴灣", "香港仔", "黃竹坑", "赤柱",
+    "尖沙咀東", "尖沙咀", "尖東", "佐敦", "油麻地", "旺角", "太子", "大角咀", "深水埗", "長沙灣",
+    "荔枝角", "美孚", "九龍城", "土瓜灣", "紅磡", "何文田", "啟德", "九龍塘", "黃埔", "黃大仙",
+    "鑽石山", "新蒲崗", "觀塘", "九龍灣", "牛頭角", "藍田", "油塘", "荃灣", "葵涌", "葵芳", "青衣",
+    "沙田", "大圍", "火炭", "馬鞍山", "石門", "大埔", "粉嶺", "上水", "將軍澳", "西貢", "屯門",
+    "元朗", "天水圍", "東涌"
   ];
 
   function detectRegionFromText(text) {
@@ -890,7 +896,21 @@
     }
   }
 
-  // 移除樓層、舖號、室號，只保留大廈／商場／街號／街道
+  function stripAreaPrefixes(text) {
+    let s = (text || "").trim();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const area of STRIP_PREFIX_AREAS) {
+        if (s.startsWith(area)) {
+          s = s.slice(area.length).trim();
+          changed = true;
+        }
+      }
+    }
+    return s;
+  }
+
   function stripFloorAndUnit(text) {
     let s = ` ${text || ""} `;
     s = s.replace(/\b(?:LG|UG|G|B\d*|\d{1,2})\s*\/?\s*F\b/gi, " ");
@@ -927,7 +947,6 @@
     return [...new Set(results)];
   }
 
-  // 只抽取「大廈／商場名」及「街號／街道」候選詞（忽略樓層與室號）
   function extractLocationTargets(name, address, region) {
     const cleanedAddr = stripFloorAndUnit(address);
     const noCountryAddr = cleanedAddr
@@ -935,16 +954,24 @@
       .replace(/\s+/g, " ")
       .trim();
 
+    const coreAddr = stripAreaPrefixes(noCountryAddr);
+
+    // 拆出門牌號後面連寫嘅大廈／商場／酒店名（例如「麼地道69號帝苑酒店」->「帝苑酒店」）
+    const afterDoorBuildingMatches = [
+      ...coreAddr.matchAll(/(?:道|街|路|徑|坊|圍|臺|里)\s*\d+(?:\s*-\s*\d+)?\s*號?\s*([^\s]{2,18}(?:廣場|中心|大廈|商場|花園|城|閣|樓|邨|苑|坊|台|座|酒店)(?:[一二三四五六七八九十\d]+期)?)/g)
+    ].map((m) => stripAreaPrefixes(m[1].trim()));
+
     const zhBuildings = [
-      ...noCountryAddr.matchAll(/([^\s]{2,18}(?:廣場|中心|大廈|商場|花園|城|閣|樓|邨|苑|坊|台|座)(?:[一二三四五六七八九十\d]+期)?)/g)
-    ].map((m) => m[1].trim());
+      ...coreAddr.matchAll(/([^\s]{2,18}(?:廣場|中心|大廈|商場|花園|城|閣|樓|邨|苑|坊|台|座|酒店)(?:[一二三四五六七八九十\d]+期)?)/g)
+    ].map((m) => stripAreaPrefixes(m[1].trim()));
 
     const enBuildings = [
-      ...noCountryAddr.matchAll(/\b([A-Z][A-Za-z0-9&' -]{2,35}(?:Plaza|Centre|Center|Tower|Building|Arcade|Mall|Court|House|Square|Place)(?:\s+(?:Phase\s*)?[12I]+)?)\b/g)
+      ...noCountryAddr.matchAll(/\b([A-Z][A-Za-z0-9&' -]{2,35}(?:Plaza|Centre|Center|Tower|Building|Arcade|Mall|Court|House|Square|Place|Hotel)(?:\s+(?:Phase\s*)?[12I]+)?)\b/g)
     ].map((m) => m[1].trim());
 
     const enStreetWithNo = (noCountryAddr.match(/\b\d+(?:\s*-\s*\d+)?\s+[A-Za-z0-9' -]{2,30}(?:Road|Street|Avenue|Lane|Drive|Path|Terrace|Way)\b/i) || [])[0] || "";
-    const zhStreetWithNo = (noCountryAddr.match(/[^\s]{1,12}(?:道|街|路|徑|坊|圍|臺|里)\s*\d+(?:\s*-\s*\d+)?\s*號?/) || [])[0] || "";
+    const rawZhStreetWithNo = (coreAddr.match(/[^\s]{1,12}(?:道|街|路|徑|坊|圍|臺|里)\s*\d+(?:\s*-\s*\d+)?\s*號?/) || [])[0] || "";
+    const zhStreetWithNo = stripAreaPrefixes(rawZhStreetWithNo);
 
     const singleDoorEn = enStreetWithNo.replace(/(\d+)\s*-\s*\d+/, "$1").trim();
     const singleDoorZh = zhStreetWithNo.replace(/(\d+)\s*-\s*\d+/, "$1").trim();
@@ -953,17 +980,23 @@
     const zhStreetOnly = zhStreetWithNo.replace(/\s*\d+(?:\s*-\s*\d+)?\s*號?$/, "").trim();
 
     const bracketBuildings = extractBuildingKeywords(name);
+    const cleanName = (name || "").replace(/[（(][^）)]+[）)]/g, "").trim();
 
     return [...new Set([
+      zhStreetWithNo,
+      singleDoorZh,
+      ...afterDoorBuildingMatches,
+      enStreetWithNo,
+      singleDoorEn,
       ...zhBuildings,
       ...enBuildings,
       ...bracketBuildings,
-      zhStreetWithNo,
-      enStreetWithNo,
-      singleDoorZh,
-      singleDoorEn,
-      zhStreetOnly && region ? `${zhStreetOnly} ${region}` : zhStreetOnly,
-      enStreetOnly && region ? `${enStreetOnly} ${region}` : enStreetOnly,
+      coreAddr,
+      cleanName && zhStreetOnly ? `${cleanName} ${zhStreetOnly}` : "",
+      cleanName && region ? `${cleanName} ${region}` : "",
+      cleanName,
+      zhStreetOnly,
+      enStreetOnly,
       noCountryAddr
     ].map((s) => s.trim()).filter((s) => s.length >= 2))];
   }
@@ -1070,7 +1103,7 @@
   async function searchByHkCsdi(q) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
+      const timer = setTimeout(() => controller.abort(), 5000);
       const res = await fetch(`https://www.geodata.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`, {
         signal: controller.signal
       });
@@ -1102,7 +1135,7 @@
   async function searchByNominatim(q) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
+      const timer = setTimeout(() => controller.abort(), 5000);
       const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=hk&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, {
         signal: controller.signal,
@@ -1127,7 +1160,6 @@
     return null;
   }
 
-  // 查唔到精準坐標時回傳 ok: false，絕不寫入地區預設中心點
   async function resolveCoords({ name, address, region, rawText = "" }) {
     const directAddr = parseDirectLatLng(address);
     if (directAddr) return { ok: true, ...directAddr };
@@ -1155,7 +1187,6 @@
     };
   }
 
-  // 表單內嵌地圖點選器
   let pickerMap = null;
   let pickerMarker = null;
 
@@ -1168,8 +1199,8 @@
     }
     wrap.style.display = "block";
 
-    const lat = Number.isFinite(centerLat) ? centerLat : 22.2795;
-    const lng = Number.isFinite(centerLng) ? centerLng : 114.1815;
+    const lat = Number.isFinite(centerLat) ? centerLat : 22.2988;
+    const lng = Number.isFinite(centerLng) ? centerLng : 114.1755;
 
     if (!pickerMap) {
       pickerMap = L.map("pickerMap").setView([lat, lng], 17);
@@ -1357,7 +1388,6 @@
     return "";
   }
 
-  // 嚴格判斷訂座：先擋掉否定句式（不設訂座／不能訂座／冇訂座等），只認明確可訂座字句
   function hasExplicitBookingSupport(text) {
     const t = (text || "").replace(/\s+/g, " ").toLowerCase();
     if (!t.trim()) return false;
@@ -1382,7 +1412,6 @@
     return positivePatterns.some((re) => re.test(t));
   }
 
-  // 根據 Google Maps Short URL 搜尋網上結果
   async function searchWebByGoogleMapsUrl(urlStr) {
     const cleanUrl = (urlStr || "").trim();
     if (!/^https?:\/\//i.test(cleanUrl)) return "";
@@ -1897,7 +1926,7 @@
     document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
     document.getElementById("pinPickerWrap").style.display = "none";
-    document.getElementById("parseStatusTip").textContent = "提示：輸入店名唔會提前亂填經緯度；填好地址後按「🔍 查地址」會忽略樓層只抽大廈／商場／街號定位，查唔到會提示喺地圖點選。";
+    document.getElementById("parseStatusTip").textContent = "提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。";
     document.getElementById("addModal").classList.add("open");
   };
 
@@ -1934,7 +1963,6 @@
     }
   }
 
-  // 輸入店名時只更新「地區」與「菜系」，絕不自動填寫經緯度
   document.getElementById("fName").addEventListener("input", () => {
     const nameVal = document.getElementById("fName").value.trim();
     if (!nameVal) return;
@@ -1943,13 +1971,11 @@
     if (cat) document.getElementById("fCategory").value = cat;
   });
 
-  // 輸入地址時只同步「地區」，不提前亂填經緯度；等按「🔍 查地址」或儲存時再精準解析
   document.getElementById("fAddress").addEventListener("input", () => {
     const addrVal = document.getElementById("fAddress").value.trim();
     if (addrVal) syncRegionFromText(addrVal);
   });
 
-  // 按「🔍 查地址」時強制重新解析最新地址／店名，覆蓋舊有經緯度
   document.getElementById("geocodeBtn").addEventListener("click", async () => {
     const name = document.getElementById("fName").value.trim();
     const address = document.getElementById("fAddress").value.trim();
@@ -1994,7 +2020,7 @@
     if (/泰國|泰式|船麵|冬蔭功|東南亞|越南|河粉|馬來|新加坡|海南雞/.test(t)) return "東南亞";
     if (/茶餐廳|冰室|燒味|雲吞麵|車仔麵|港式|點心/.test(t)) return "港式";
     if (/中菜|粵菜|酒樓|私房菜|小菜|中式/.test(t)) return "中式";
-    if (/意粉|pasta|牛扒|pizza|薄餅|漢堡|burger|西餐|西式/.test(t)) return "西式";
+    if (/sabatini|意粉|pasta|牛扒|pizza|薄餅|漢堡|burger|西餐|西式|意大利/.test(t)) return "西式";
     return "";
   }
 
@@ -2130,7 +2156,6 @@
 
       await autoUpdatePlaceDetailsFromInput(combinedText);
 
-      // 只有喺已經抽到網址坐標或地址時先自動定位；否則等用戶填好地址按「查地址」或喺地圖揀
       const hasUrlCoord = Boolean(extractCoordsFromGoogleMapsText(combinedText));
       const hasAddrNow = Boolean(document.getElementById("fAddress").value.trim());
       if (hasUrlCoord || hasAddrNow) {
@@ -2149,7 +2174,7 @@
 
   document.getElementById("clearPasteBtn").addEventListener("click", () => {
     document.getElementById("pasteRaw").value = "";
-    document.getElementById("parseStatusTip").textContent = "提示：輸入店名唔會提前亂填經緯度；填好地址後按「🔍 查地址」會忽略樓層只抽大廈／商場／街號定位，查唔到會提示喺地圖點選。";
+    document.getElementById("parseStatusTip").textContent = "提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。";
   });
 
   document.getElementById("savePlaceBtn").addEventListener("click", async () => {
@@ -2271,7 +2296,7 @@
       (id) => (document.getElementById(id).value = "")
     );
     document.getElementById("pinPickerWrap").style.display = "none";
-    document.getElementById("parseStatusTip").textContent = "提示：輸入店名唔會提前亂填經緯度；填好地址後按「🔍 查地址」會忽略樓層只抽大廈／商場／街號定位，查唔到會提示喺地圖點選。";
+    document.getElementById("parseStatusTip").textContent = "提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
       parseInputTextOrUrl(sharedText);
