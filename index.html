@@ -1173,20 +1173,29 @@
 
     const targets = extractLocationTargets(name, address, region);
 
-    // 並行查前幾個高優先關鍵字，加快回應速度避免卡死
-    const primaryBatch = targets.slice(0, 4);
-    const primaryHits = await Promise.all(primaryBatch.map((q) => searchByHkCsdi(q)));
-    const firstHkPrimary = primaryHits.find(Boolean);
-    if (firstHkPrimary) return { ok: true, ...firstHkPrimary };
-
-    for (const q of targets.slice(4)) {
+    // 1. 優先逐一查大廈／商場／酒店名同核心地址（最快且最準）
+    for (const q of targets) {
       const hitHk = await searchByHkCsdi(q);
       if (hitHk) return { ok: true, ...hitHk };
     }
 
-    for (const q of targets.slice(0, 5)) {
+    // 2. 若 geodata 未命中，再試 OpenStreetMap
+    for (const q of targets) {
       const hitOsm = await searchByNominatim(q);
       if (hitOsm) return { ok: true, ...hitOsm };
+    }
+
+    // 3. 最後保底：用純街道名或地區名再試一次，令地圖至少定位到附近
+    const fallbackStreet = (stripAreaPrefixes(stripFloorAndUnit(address)).match(/[^\s]{1,12}(?:道|街|路|徑|坊|圍|臺|里)/) || [])[0] || "";
+    if (fallbackStreet) {
+      const streetHit = await searchByHkCsdi(fallbackStreet) || await searchByNominatim(`${fallbackStreet} ${region || "Hong Kong"}`);
+      if (streetHit) {
+        return {
+          ok: false,
+          center: { lat: streetHit.lat, lng: streetHit.lng },
+          source: `未找到完整門牌，已定位到「${fallbackStreet}」附近，請喺地圖點選準確位置`
+        };
+      }
     }
 
     const viewCenter = REGION_VIEW_CENTERS[region] || { lat: 22.3027, lng: 114.1772 };
