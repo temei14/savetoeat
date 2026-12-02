@@ -199,15 +199,37 @@
       color: #fff;
     }
 
-    #mapWrap {
+    .chip.region-active {
+      background: var(--blue);
+      color: #fff;
+    }
+
+    #mapSection {
       display: none;
-      margin-top: 10px;
+      margin-top: 8px;
       margin-bottom: 16px;
+    }
+
+    .map-region-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .map-region-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--blue);
+      white-space: nowrap;
+    }
+
+    #mapWrap {
       border-radius: 14px;
       overflow: hidden;
       border: 1px solid var(--border);
-      height: 58vh;
-      min-height: 360px;
+      height: 54vh;
+      min-height: 320px;
     }
 
     #map { width: 100%; height: 100%; }
@@ -582,9 +604,15 @@
     <div class="chip" data-cuisine="其他">其他</div>
   </div>
 
-  <div id="mapWrap">
-    <div id="map"></div>
-  </div>
+  <section id="mapSection">
+    <div class="map-region-bar">
+      <span class="map-region-label">📍 分地區</span>
+      <div class="filter-row" id="mapRegionChips" style="margin-bottom:0; flex:1;"></div>
+    </div>
+    <div id="mapWrap">
+      <div id="map"></div>
+    </div>
+  </section>
 
   <main id="listWrap"></main>
 </div>
@@ -815,9 +843,16 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v26";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v26";
+  const STORAGE_KEY = "somedate_restaurants_v27";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v27";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
+
+  const ALL_REGIONS_ORDER = [
+    "中西區", "灣仔區", "東區", "南區",
+    "油尖旺區", "深水埗區", "九龍城區", "黃大仙區", "觀塘區",
+    "荃灣區", "葵青區", "沙田區", "大埔區", "北區", "西貢區", "屯門區", "元朗區", "離島區",
+    "海外"
+  ];
 
   const OVERSEAS_VIEW_CENTER = { lat: 35.6762, lng: 139.6503 };
 
@@ -1875,8 +1910,10 @@
   ];
 
   let places = loadPlaces();
+  let currentTab = "list";
   let currentStatus = "ALL";
   let currentCuisine = "ALL";
+  let currentMapRegion = "ALL";
   let userLocation = null;
   let map = null;
   let markersLayer = null;
@@ -1930,7 +1967,36 @@
     return d.innerHTML;
   }
 
-  function getFilteredPlaces() {
+  function renderMapRegionChips() {
+    const container = document.getElementById("mapRegionChips");
+    if (!container) return;
+
+    const existingRegions = [...new Set(places.map((p) => p.region).filter(Boolean))];
+    const orderedRegions = [
+      ...existingRegions.filter((r) => ALL_REGIONS_ORDER.includes(r)),
+      ...ALL_REGIONS_ORDER.filter((r) => !existingRegions.includes(r)),
+      ...existingRegions.filter((r) => !ALL_REGIONS_ORDER.includes(r))
+    ];
+    const uniqueRegions = [...new Set(orderedRegions)];
+
+    if (currentMapRegion !== "ALL" && !uniqueRegions.includes(currentMapRegion)) {
+      currentMapRegion = "ALL";
+    }
+
+    const chipsHTML = [
+      `<div class="chip ${currentMapRegion === "ALL" ? "region-active" : ""}" data-region="ALL">全部地區</div>`,
+      ...uniqueRegions.map((reg) => {
+        const count = places.filter((p) => p.region === reg).length;
+        const icon = reg === "海外" ? "🌏" : "📍";
+        const label = count > 0 ? `${icon} ${reg} (${count})` : `${icon} ${reg}`;
+        return `<div class="chip ${currentMapRegion === reg ? "region-active" : ""}" data-region="${escapeHTML(reg)}">${escapeHTML(label)}</div>`;
+      })
+    ].join("");
+
+    container.innerHTML = chipsHTML;
+  }
+
+  function getFilteredPlaces({ applyMapRegion = false } = {}) {
     const tokens = document.getElementById("searchInput").value
       .trim()
       .toLowerCase()
@@ -1966,16 +2032,24 @@
 
       if (currentCuisine !== "ALL" && p.category !== currentCuisine) return false;
 
+      if (applyMapRegion && currentMapRegion !== "ALL" && p.region !== currentMapRegion) {
+        return false;
+      }
+
       return true;
     });
   }
 
   function renderList() {
     const listWrap = document.getElementById("listWrap");
-    const filtered = getFilteredPlaces();
+    const applyMapRegion = currentTab === "map";
+    const filtered = getFilteredPlaces({ applyMapRegion });
 
     if (filtered.length === 0) {
-      listWrap.innerHTML = `<div class="empty">搵唔到符合條件嘅餐廳，試吓轉其他篩選或者撳右上角「＋ 記低餐廳」！</div>`;
+      const msg = applyMapRegion && currentMapRegion !== "ALL"
+        ? `「${currentMapRegion}」暫時未有符合條件嘅餐廳，試吓揀「全部地區」或轉其他篩選！`
+        : "搵唔到符合條件嘅餐廳，試吓轉其他篩選或者撳右上角「＋ 記低餐廳」！";
+      listWrap.innerHTML = `<div class="empty">${escapeHTML(msg)}</div>`;
       return;
     }
 
@@ -2069,6 +2143,7 @@
   }
 
   function renderMap() {
+    renderMapRegionChips();
     const mapEl = document.getElementById("map");
     if (!mapEl) return;
 
@@ -2096,7 +2171,8 @@
       bounds.push([userLocation.lat, userLocation.lng]);
     }
 
-    getFilteredPlaces().forEach((p) => {
+    const visiblePlaces = getFilteredPlaces({ applyMapRegion: true });
+    visiblePlaces.forEach((p) => {
       if (p.lat == null || p.lng == null || p.lat === "" || p.lng === "") return;
       const lat = parseFloat(p.lat);
       const lng = parseFloat(p.lng);
@@ -2120,7 +2196,10 @@
     setTimeout(() => {
       if (!map) return;
       map.invalidateSize();
-      if (bounds.length === 1) {
+      if (currentMapRegion !== "ALL" && bounds.length === 0) {
+        const center = REGION_VIEW_CENTERS[currentMapRegion] || { lat: 22.3027, lng: 114.1772 };
+        map.setView([center.lat, center.lng], currentMapRegion === "海外" ? 4 : 15);
+      } else if (bounds.length === 1) {
         map.setView(bounds[0], 15);
       } else if (bounds.length > 1) {
         map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
@@ -2130,7 +2209,7 @@
 
   function refreshViews() {
     renderList();
-    if (mapInitialized || document.getElementById("mapWrap").style.display === "block") {
+    if (currentTab === "map" || mapInitialized) {
       renderMap();
     }
   }
@@ -2743,26 +2822,38 @@
     refreshViews();
   });
 
+  document.getElementById("mapRegionChips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    currentMapRegion = chip.dataset.region || "ALL";
+    renderMap();
+    renderList();
+  });
+
   document.querySelectorAll(".bottom-nav .nav-item").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.tab;
+      if (tab === "planner") {
+        openPlanner();
+        return;
+      }
+
+      currentTab = tab;
       document.querySelectorAll(".bottom-nav .nav-item").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
 
-      const mapWrap = document.getElementById("mapWrap");
+      const mapSection = document.getElementById("mapSection");
       const listWrap = document.getElementById("listWrap");
 
       if (tab === "list") {
-        mapWrap.style.display = "none";
+        mapSection.style.display = "none";
         listWrap.style.display = "block";
         renderList();
       } else if (tab === "map") {
-        mapWrap.style.display = "block";
+        mapSection.style.display = "block";
         listWrap.style.display = "block";
         renderMap();
         renderList();
-      } else if (tab === "planner") {
-        openPlanner();
       }
     });
   });
