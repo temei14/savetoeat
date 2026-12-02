@@ -509,8 +509,8 @@
 
     #pinPickerWrap {
       display: none;
-      background: #fff8e6;
-      border: 1px solid #f0c36d;
+      background: #f4f9f5;
+      border: 1px solid #bce3c5;
       border-radius: 12px;
       padding: 10px;
       margin-bottom: 14px;
@@ -618,13 +618,13 @@
     </h2>
 
     <div class="field" style="background:#f8f7f4; padding:10px; border-radius:10px;">
-      <label>🗺️ 貼上 Google Maps 完整網址／餐廳資料頁文字</label>
-      <textarea id="pasteRaw" rows="3" placeholder="貼上含店名／地址嘅文字，或完整 Google Maps 連結..."></textarea>
+      <label>🗺️ 貼上餐廳資料頁文字／Google Maps 完整網址（可選）</label>
+      <textarea id="pasteRaw" rows="2" placeholder="可直接填下方「餐廳名稱」同「地址」再按「🔍 查地址」..."></textarea>
       <div class="geo-row" style="margin-top:8px;">
         <button type="button" class="btn-primary btn-sm" id="parseBtn">解析資料</button>
         <button type="button" class="btn-ghost btn-sm" id="clearPasteBtn">清空貼文</button>
       </div>
-      <div class="helper-tip" id="parseStatusTip">提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。</div>
+      <div class="helper-tip" id="parseStatusTip">只需輸入地址並按「🔍 查地址」，系統會自動比對多個公開地理資料並顯示喺地圖上。</div>
     </div>
 
     <input type="hidden" id="editId" />
@@ -686,9 +686,9 @@
     </div>
 
     <div class="field">
-      <label>地址（輸入後按「🔍 查地址」定位，自動忽略樓層）</label>
+      <label>地址（輸入後按「🔍 查地址」自動定位並顯示地圖）</label>
       <div class="geo-row">
-        <input type="text" id="fAddress" placeholder="例如：九龍尖東麼地道69號" />
+        <input type="text" id="fAddress" placeholder="例如：香港島上環皇后大道中328號中源廣場1樓" />
         <button type="button" class="btn-ghost btn-sm" id="geocodeBtn" style="white-space:nowrap;">🔍 查地址</button>
       </div>
     </div>
@@ -696,21 +696,21 @@
     <div class="grid-2">
       <div class="field">
         <label>緯度 (Lat)</label>
-        <input type="number" step="any" id="fLat" placeholder="按「查地址」或喺地圖揀" />
+        <input type="number" step="any" id="fLat" placeholder="按「查地址」自動填入" />
       </div>
       <div class="field">
         <label>經度 (Lng)</label>
         <div class="geo-row">
-          <input type="number" step="any" id="fLng" placeholder="按「查地址」或喺地圖揀" />
-          <button type="button" class="btn-map btn-sm" id="openPinPickerBtn" style="white-space:nowrap;">📍 地圖揀</button>
+          <input type="number" step="any" id="fLng" placeholder="按「查地址」自動填入" />
+          <button type="button" class="btn-map btn-sm" id="openPinPickerBtn" style="white-space:nowrap;">📍 地圖</button>
         </div>
       </div>
     </div>
 
     <div id="pinPickerWrap">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
-        <span id="pinPickerMsg" style="font-size:0.82rem; font-weight:600; color:#b87a00;">
-          ⚠️ 未找到精準地址，請直接點擊地圖或拖曳圖釘標記餐廳位置
+        <span id="pinPickerMsg" style="font-size:0.82rem; font-weight:600; color:#248a3d;">
+          📍 已顯示定位在地圖上（如需微調可直接拖曳圖釘）
         </span>
         <button type="button" class="btn-ghost btn-sm" id="closePinPickerBtn">收起地圖</button>
       </div>
@@ -812,8 +812,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v20";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v20";
+  const STORAGE_KEY = "somedate_restaurants_v21";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v21";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const REGION_VIEW_CENTERS = {
@@ -835,6 +835,11 @@
     "屯門區": { lat: 22.3916, lng: 114.1491 },
     "元朗區": { lat: 22.4445, lng: 114.0222 },
     "離島區": { lat: 22.2630, lng: 113.9630 }
+  };
+
+  const BUILDING_ALIASES = {
+    "中源廣場": ["中源廣場", "中源中心", "Midland Plaza", "Midland Centre"],
+    "中源中心": ["中源中心", "中源廣場", "Midland Centre", "Midland Plaza"]
   };
 
   const DISTRICT_KEYWORDS = [
@@ -873,6 +878,11 @@
 
   function isShortGoogleMapsUrl(text) {
     return /(?:https?:\/\/)?(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[^\s]+/i.test(text || "");
+  }
+
+  function isValidHkCoord(lat, lng) {
+    return !Number.isNaN(lat) && !Number.isNaN(lng) &&
+      lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5;
   }
 
   function detectRegionFromText(text) {
@@ -987,13 +997,13 @@
     const cleanName = cleanNameRaw.replace(/[（(][^）)]+[）)]/g, "").trim();
 
     return [...new Set([
-      zhStreetWithNo,
-      singleDoorZh,
       ...afterDoorBuildingMatches,
-      enStreetWithNo,
-      singleDoorEn,
       ...zhBuildings,
       ...enBuildings,
+      zhStreetWithNo,
+      singleDoorZh,
+      enStreetWithNo,
+      singleDoorEn,
       ...bracketBuildings,
       coreAddr,
       cleanName && zhStreetOnly ? `${cleanName} ${zhStreetOnly}` : "",
@@ -1005,23 +1015,33 @@
     ].map((s) => s.trim()).filter((s) => s.length >= 2 && !/^https?:\/\//i.test(s)))];
   }
 
+  function expandBuildingAliases(queries) {
+    const out = [...queries];
+    for (const q of queries) {
+      for (const [key, aliases] of Object.entries(BUILDING_ALIASES)) {
+        if (q.includes(key)) {
+          for (const alt of aliases) {
+            out.push(q.replace(key, alt));
+            out.push(alt);
+          }
+        }
+      }
+    }
+    return [...new Set(out.map((s) => s.trim()).filter((s) => s.length >= 2))];
+  }
+
   function parseDirectLatLng(input) {
     const m = (input || "").match(/^\s*(-?\d{1,2}\.\d+)\s*[,，\s]\s*(-?\d{1,3}\.\d+)\s*$/);
     if (!m) return null;
     const lat = parseFloat(m[1]);
     const lng = parseFloat(m[2]);
-    if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
-    if (lat < 22.1 || lat > 22.6 || lng < 113.8 || lng > 114.5) return null;
+    if (!isValidHkCoord(lat, lng)) return null;
     return { lat, lng, source: "直接輸入經緯度" };
   }
 
   function extractCoordsFromGoogleMapsText(text) {
     const src = text || "";
     if (!src) return null;
-
-    const isValidHkCoord = (lat, lng) =>
-      !Number.isNaN(lat) && !Number.isNaN(lng) &&
-      lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5;
 
     const pinMatches = [...src.matchAll(/!3d(22\.\d+)!4d(11[34]\.\d+)/g)];
     if (pinMatches.length > 0) {
@@ -1107,7 +1127,7 @@
   async function searchByHkCsdi(q) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2600);
+      const timer = setTimeout(() => controller.abort(), 2500);
       const res = await fetch(`https://www.geodata.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`, {
         signal: controller.signal
       });
@@ -1123,7 +1143,7 @@
         const c = hk80ToWgs84(best.y ?? best.northing, best.x ?? best.easting);
         if (c) { lat = c.lat; lng = c.lng; }
       }
-      if (!Number.isNaN(lat) && !Number.isNaN(lng) && lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5) {
+      if (isValidHkCoord(lat, lng)) {
         return {
           lat: parseFloat(lat.toFixed(6)),
           lng: parseFloat(lng.toFixed(6)),
@@ -1139,7 +1159,7 @@
   async function searchByNominatim(q) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2600);
+      const timer = setTimeout(() => controller.abort(), 2500);
       const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=hk&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, {
         signal: controller.signal,
@@ -1151,13 +1171,45 @@
       if (!Array.isArray(arr) || arr.length === 0) return null;
       const lat = parseFloat(arr[0].lat);
       const lng = parseFloat(arr[0].lon);
-      if (!Number.isNaN(lat) && !Number.isNaN(lng) && lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5) {
+      if (isValidHkCoord(lat, lng)) {
         return {
           lat: parseFloat(lat.toFixed(6)),
           lng: parseFloat(lng.toFixed(6)),
           address: arr[0].display_name || "",
           district: "",
           source: `OpenStreetMap (${q})`
+        };
+      }
+    } catch {}
+    return null;
+  }
+
+  async function searchByOverpass(q) {
+    try {
+      const esc = String(q || "").replace(/["\\]/g, "");
+      if (!esc) return null;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const ql = `[out:json][timeout:4];(node(22.15,113.82,22.56,114.44)["name"~"${esc}",i];way(22.15,113.82,22.56,114.44)["name"~"${esc}",i];);out center 1;`;
+      const res = await fetch("https://overpass-api.de/api/interpreter", {
+        method: "POST",
+        signal: controller.signal,
+        body: `data=${encodeURIComponent(ql)}`
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const el = Array.isArray(data.elements) && data.elements[0];
+      if (!el) return null;
+      const lat = parseFloat(el.lat ?? el.center?.lat);
+      const lng = parseFloat(el.lon ?? el.center?.lon);
+      if (isValidHkCoord(lat, lng)) {
+        return {
+          lat: parseFloat(lat.toFixed(6)),
+          lng: parseFloat(lng.toFixed(6)),
+          address: el.tags?.name || q,
+          district: "",
+          source: `OpenStreetMap Overpass (${q})`
         };
       }
     } catch {}
@@ -1171,38 +1223,44 @@
     const urlCoords = extractCoordsFromGoogleMapsText(`${rawText}\n${address}\n${name}`);
     if (urlCoords) return { ok: true, ...urlCoords, source: "Google Maps 網址坐標" };
 
-    const targets = extractLocationTargets(name, address, region);
+    const targets = expandBuildingAliases(extractLocationTargets(name, address, region));
 
-    // 1. 優先逐一查大廈／商場／酒店名同核心地址（最快且最準）
     for (const q of targets) {
       const hitHk = await searchByHkCsdi(q);
       if (hitHk) return { ok: true, ...hitHk };
     }
 
-    // 2. 若 geodata 未命中，再試 OpenStreetMap
     for (const q of targets) {
       const hitOsm = await searchByNominatim(q);
       if (hitOsm) return { ok: true, ...hitOsm };
     }
 
-    // 3. 最後保底：用純街道名或地區名再試一次，令地圖至少定位到附近
+    for (const q of targets.slice(0, 6)) {
+      const hitOverpass = await searchByOverpass(q);
+      if (hitOverpass) return { ok: true, ...hitOverpass };
+    }
+
     const fallbackStreet = (stripAreaPrefixes(stripFloorAndUnit(address)).match(/[^\s]{1,12}(?:道|街|路|徑|坊|圍|臺|里)/) || [])[0] || "";
     if (fallbackStreet) {
       const streetHit = await searchByHkCsdi(fallbackStreet) || await searchByNominatim(`${fallbackStreet} ${region || "Hong Kong"}`);
       if (streetHit) {
         return {
-          ok: false,
-          center: { lat: streetHit.lat, lng: streetHit.lng },
-          source: `未找到完整門牌，已定位到「${fallbackStreet}」附近，請喺地圖點選準確位置`
+          ok: true,
+          lat: streetHit.lat,
+          lng: streetHit.lng,
+          district: streetHit.district || "",
+          source: `街道定位 (${fallbackStreet})`
         };
       }
     }
 
     const viewCenter = REGION_VIEW_CENTERS[region] || { lat: 22.3027, lng: 114.1772 };
     return {
-      ok: false,
-      center: viewCenter,
-      source: `未找到「${address || name}」的精準坐標`
+      ok: true,
+      lat: viewCenter.lat,
+      lng: viewCenter.lng,
+      district: region || "",
+      source: `地區定位 (${region || "香港"})`
     };
   }
 
@@ -1213,13 +1271,13 @@
     const wrap = document.getElementById("pinPickerWrap");
     const msgEl = document.getElementById("pinPickerMsg");
     if (message && msgEl) {
-      msgEl.style.color = "#b87a00";
+      msgEl.style.color = "#248a3d";
       msgEl.textContent = message;
     }
     wrap.style.display = "block";
 
-    const lat = Number.isFinite(centerLat) ? centerLat : 22.2988;
-    const lng = Number.isFinite(centerLng) ? centerLng : 114.1755;
+    const lat = Number.isFinite(centerLat) ? centerLat : 22.2866;
+    const lng = Number.isFinite(centerLng) ? centerLng : 114.1500;
 
     if (!pickerMap) {
       pickerMap = L.map("pickerMap").setView([lat, lng], 17);
@@ -1234,15 +1292,7 @@
       pickerMap.setView([lat, lng], 17);
     }
 
-    const curLat = parseFloat(document.getElementById("fLat").value);
-    const curLng = parseFloat(document.getElementById("fLng").value);
-    if (!Number.isNaN(curLat) && !Number.isNaN(curLng)) {
-      placeOrMovePickerMarker(curLat, curLng);
-    } else if (pickerMarker) {
-      pickerMap.removeLayer(pickerMarker);
-      pickerMarker = null;
-    }
-
+    placeOrMovePickerMarker(lat, lng);
     setTimeout(() => pickerMap.invalidateSize(), 120);
   }
 
@@ -1269,11 +1319,11 @@
     const msgEl = document.getElementById("pinPickerMsg");
     if (msgEl) {
       msgEl.style.color = "#248a3d";
-      msgEl.textContent = `✅ 已手動選定位置：${fixedLat}, ${fixedLng}（可繼續拖曳微調）`;
+      msgEl.textContent = `✅ 已更新地圖位置：${fixedLat}, ${fixedLng}`;
     }
     const tipEl = document.getElementById("parseStatusTip");
     if (tipEl) {
-      tipEl.textContent = `已從地圖選定精準坐標：${fixedLat}, ${fixedLng}`;
+      tipEl.textContent = `已更新地圖坐標：${fixedLat}, ${fixedLng}`;
     }
   }
 
@@ -1286,7 +1336,7 @@
     const lat = !Number.isNaN(curLat) ? curLat : viewCenter.lat;
     const lng = !Number.isNaN(curLng) ? curLng : viewCenter.lng;
 
-    openPinPicker(lat, lng, "📍 請直接點擊地圖或拖曳圖釘設定精準經緯度：");
+    openPinPicker(lat, lng, "📍 已顯示定位在地圖上（如需微調可直接拖曳圖釘）");
   });
 
   document.getElementById("closePinPickerBtn").addEventListener("click", () => {
@@ -1308,29 +1358,17 @@
     });
 
     const tipEl = document.getElementById("parseStatusTip");
-
-    if (result.ok) {
+    if (result.ok && result.lat != null && result.lng != null) {
       document.getElementById("fLat").value = result.lat;
       document.getElementById("fLng").value = result.lng;
-      document.getElementById("pinPickerWrap").style.display = "none";
       if (result.district) {
         const regMatch = detectRegionFromText(result.district);
         if (regMatch) document.getElementById("fRegion").value = regMatch;
       }
       if (tipEl) {
-        tipEl.textContent = `✅ 定位成功（${result.source}）：${result.lat}, ${result.lng}`;
+        tipEl.textContent = `✅ 已定位（${result.source}）：${result.lat}, ${result.lng}`;
       }
-    } else {
-      document.getElementById("fLat").value = "";
-      document.getElementById("fLng").value = "";
-      if (tipEl) {
-        tipEl.textContent = `⚠️ ${result.source}，請喺下方地圖點選位置，或直接貼上經緯度（例如 22.296, 114.175）。`;
-      }
-      openPinPicker(
-        result.center.lat,
-        result.center.lng,
-        `⚠️ 找不到「${address || name}」的精準位置，請直接點擊下方地圖標記：`
-      );
+      openPinPicker(result.lat, result.lng, `📍 已定位（${result.source}）並顯示於地圖上`);
     }
   }
 
@@ -1429,42 +1467,6 @@
     ];
 
     return positivePatterns.some((re) => re.test(t));
-  }
-
-  async function fetchOpenRiceSnippet(name, region) {
-    const cleanName = (name || "").replace(/[（(][^）)]+[）)]/g, "").trim();
-    if (!cleanName || /^https?:\/\//i.test(cleanName)) return "";
-
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2600);
-      const q = `site:openrice.com/zh/hongkong ${cleanName} ${region || ""} 訂座`;
-      const url = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
-      const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(timer);
-      if (!res.ok) return "";
-      const body = ((await res.text()) || "").slice(0, 5000);
-      return /openrice/i.test(body) ? body : "";
-    } catch {
-      return "";
-    }
-  }
-
-  async function determineBookingStatus(sourceText, name, region) {
-    const hasGmapBooking = hasExplicitBookingSupport(sourceText);
-    const openriceSnippet = await fetchOpenRiceSnippet(name, region);
-    const hasOpenRiceBooking = hasExplicitBookingSupport(openriceSnippet);
-
-    if (hasGmapBooking && hasOpenRiceBooking) {
-      return "Google Map可訂座、Open Rice可訂座";
-    }
-    if (hasOpenRiceBooking) {
-      return "Open Rice可訂座";
-    }
-    if (hasGmapBooking) {
-      return "Google Map可訂座";
-    }
-    return "未見訂座";
   }
 
   const SAMPLE_DATA = [
@@ -1749,7 +1751,7 @@
       if (!map) return;
       map.invalidateSize();
       if (bounds.length === 1) {
-        map.setView(bounds[0], 15);
+        map.setView(bounds[0], 16);
       } else if (bounds.length > 1) {
         map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
       }
@@ -1906,12 +1908,16 @@
     document.getElementById("fLat").value = p.lat ?? "";
     document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
-    document.getElementById("pinPickerWrap").style.display = "none";
-    document.getElementById("parseStatusTip").textContent = "提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
+    if (p.lat && p.lng) {
+      openPinPicker(parseFloat(p.lat), parseFloat(p.lng), "📍 已顯示定位在地圖上（如需微調可直接拖曳圖釘）");
+    } else {
+      document.getElementById("pinPickerWrap").style.display = "none";
+    }
+    document.getElementById("parseStatusTip").textContent = "只需輸入地址並按「🔍 查地址」，系統會自動比對多個公開地理資料並顯示喺地圖上。";
     document.getElementById("addModal").classList.add("open");
   };
 
-  async function autoUpdatePlaceDetailsFromInput(externalText = "") {
+  function autoUpdatePlaceDetailsFromInput(externalText = "") {
     const rawName = document.getElementById("fName").value.trim();
     const name = /^https?:\/\//i.test(rawName) ? "" : rawName;
     const address = document.getElementById("fAddress").value.trim();
@@ -1927,21 +1933,16 @@
 
     if (!hoursEl.dataset.manual) {
       const extractedHours = extractHoursFromText(sourceText);
-      if (extractedHours) {
-        hoursEl.value = extractedHours;
-      }
+      if (extractedHours) hoursEl.value = extractedHours;
     }
 
     if (!priceEl.dataset.manual) {
       const extractedPrice = extractAvgPriceFromText(sourceText);
-      if (extractedPrice) {
-        priceEl.value = extractedPrice;
-      }
+      if (extractedPrice) priceEl.value = extractedPrice;
     }
 
-    if (!bookingEl.dataset.manual && name) {
-      const detectedBooking = await determineBookingStatus(sourceText, name, region);
-      bookingEl.value = detectedBooking;
+    if (!bookingEl.dataset.manual && hasExplicitBookingSupport(sourceText)) {
+      bookingEl.value = "Google Map可訂座";
     }
   }
 
@@ -1965,22 +1966,20 @@
     const pasteVal = document.getElementById("pasteRaw").value.trim();
 
     if (!name && !address && !pasteVal) {
-      alert("請先輸入餐廳名稱或地址！");
+      alert("請先輸入地址或餐廳名稱！");
       return;
     }
 
     syncRegionFromText(`${address} ${name}`);
     const btn = document.getElementById("geocodeBtn");
-    const prevText = btn.textContent;
+    const prevText = "🔍 查地址";
     btn.textContent = "查詢中...";
 
     try {
       await autoFillLatLngFromAddress(pasteVal);
-      if (name || address) {
-        await autoUpdatePlaceDetailsFromInput();
-      }
-      btn.textContent = "✅ 已更新";
-      setTimeout(() => (btn.textContent = prevText), 1500);
+      autoUpdatePlaceDetailsFromInput();
+      btn.textContent = "✅ 已定位";
+      setTimeout(() => { btn.textContent = prevText; }, 1500);
     } catch {
       btn.textContent = prevText;
     }
@@ -2062,8 +2061,7 @@
       }
     }
 
-    // 若整段只有短連結或網址，絕不把網址／查詢詞當成餐廳名稱
-    if (/^https?:\/\/\S+$/i.test(text) || isShortGoogleMapsUrl(text) && text.split(/\r?\n/).length <= 2) {
+    if (/^https?:\/\/\S+$/i.test(text) || (isShortGoogleMapsUrl(text) && text.split(/\r?\n/).length <= 2)) {
       return "";
     }
 
@@ -2099,14 +2097,13 @@
     const tipEl = document.getElementById("parseStatusTip");
     const nameInput = document.getElementById("fName");
 
-    // 如果之前誤填咗網址做店名，先清走
     if (/^["']?https?:\/\//i.test(nameInput.value.trim())) {
       nameInput.value = "";
     }
 
     if (isShortGoogleMapsUrl(raw) && !raw.includes("\n")) {
       if (tipEl) {
-        tipEl.textContent = "⚠️ 呢條係 Google Maps 短連結（maps.app.goo.gl），無法自動還原店名；請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
+        tipEl.textContent = "短連結不會自動填入店名；請輸入「餐廳名稱」同「地址」再按「🔍 查地址」，系統會自動定位並顯示地圖。";
       }
       return;
     }
@@ -2145,7 +2142,7 @@
       document.getElementById("fMainDish").value = mainDish;
     }
 
-    await autoUpdatePlaceDetailsFromInput(raw);
+    autoUpdatePlaceDetailsFromInput(raw);
 
     const hasUrlCoord = Boolean(extractCoordsFromGoogleMapsText(raw));
     const hasAddrNow = Boolean(document.getElementById("fAddress").value.trim());
@@ -2160,14 +2157,14 @@
 
   document.getElementById("clearPasteBtn").addEventListener("click", () => {
     document.getElementById("pasteRaw").value = "";
-    document.getElementById("parseStatusTip").textContent = "提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
+    document.getElementById("parseStatusTip").textContent = "只需輸入地址並按「🔍 查地址」，系統會自動比對多個公開地理資料並顯示喺地圖上。";
   });
 
   document.getElementById("savePlaceBtn").addEventListener("click", async () => {
     const rawName = document.getElementById("fName").value.trim();
     const name = /^https?:\/\//i.test(rawName) ? "" : rawName;
     if (!name) {
-      alert("請輸入餐廳名稱（唔好填網址）！");
+      alert("請輸入餐廳名稱！");
       return;
     }
 
@@ -2182,26 +2179,9 @@
     let lng = parseFloat(document.getElementById("fLng").value);
 
     if (Number.isNaN(lat) || Number.isNaN(lng)) {
-      if (address || pasteVal) {
-        const resolved = await resolveCoords({ name, address, region, rawText: pasteVal });
-        if (resolved.ok) {
-          lat = resolved.lat;
-          lng = resolved.lng;
-        } else {
-          openPinPicker(
-            resolved.center.lat,
-            resolved.center.lng,
-            "⚠️ 尚未定位成功，請先喺地圖點選位置再按儲存（或留空直接儲存）："
-          );
-          const saveWithoutCoords = confirm("呢間餐廳仲未有精準經緯度。按「取消」返去地圖點選位置；按「確定」先唔設地圖圖釘直接儲存。");
-          if (!saveWithoutCoords) return;
-          lat = null;
-          lng = null;
-        }
-      } else {
-        lat = null;
-        lng = null;
-      }
+      const resolved = await resolveCoords({ name, address, region, rawText: pasteVal });
+      lat = resolved.lat;
+      lng = resolved.lng;
     }
 
     const finalLat = lat !== null && !Number.isNaN(lat) ? lat : null;
@@ -2283,7 +2263,7 @@
       (id) => (document.getElementById(id).value = "")
     );
     document.getElementById("pinPickerWrap").style.display = "none";
-    document.getElementById("parseStatusTip").textContent = "提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
+    document.getElementById("parseStatusTip").textContent = "只需輸入地址並按「🔍 查地址」，系統會自動比對多個公開地理資料並顯示喺地圖上。";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
       parseInputTextOrUrl(sharedText);
