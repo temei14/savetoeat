@@ -624,7 +624,7 @@
         <button type="button" class="btn-primary btn-sm" id="parseBtn">解析資料</button>
         <button type="button" class="btn-ghost btn-sm" id="clearPasteBtn">清空貼文</button>
       </div>
-      <div class="helper-tip" id="parseStatusTip">香港地址自動比對官方地址庫；如屬海外地址，會自動切換「海外」並按當地郵編號定位。</div>
+      <div class="helper-tip" id="parseStatusTip">香港地址自動比對官方地址庫並識別 18 區；海外地址會自動切換「海外」並按當地郵編號定位。</div>
     </div>
 
     <input type="hidden" id="editId" />
@@ -815,8 +815,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v25";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v25";
+  const STORAGE_KEY = "somedate_restaurants_v26";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v26";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const OVERSEAS_VIEW_CENTER = { lat: 35.6762, lng: 139.6503 };
@@ -902,7 +902,7 @@
   };
 
   const DISTRICT_KEYWORDS = [
-    { region: "中西區", keys: ["中西區", "中環", "上環", "西營盤", "堅尼地城", "金鐘", "半山", "山頂", "石塘咀", "西環", "central", "sheung wan", "sai ying pun", "kennedy town", "admiralty", "mid-levels", "soho", "lan kwai fong", "蘭桂坊"] },
+    { region: "中西區", keys: ["中西區", "中環", "上環", "西營盤", "堅尼地城", "金鐘", "半山", "山頂", "石塘咀", "西環", "皇后大道中", "德輔道中", "干諾道中", "central", "sheung wan", "sai ying pun", "kennedy town", "admiralty", "mid-levels", "soho", "lan kwai fong", "蘭桂坊"] },
     { region: "灣仔區", keys: ["灣仔區", "灣仔", "銅鑼灣", "天后", "大坑", "跑馬地", "渣甸山", "wan chai", "wanchai", "causeway bay", "tin hau", "tai hang", "happy valley"] },
     { region: "東區", keys: ["東區", "北角", "炮台山", "鰂魚涌", "太古", "太古城", "西灣河", "筲箕灣", "柴灣", "小西灣", "杏花邨", "north point", "fortress hill", "quarry bay", "tai koo", "taikoo", "sai wan ho", "shau kei wan", "chai wan"] },
     { region: "南區", keys: ["南區", "香港仔", "鴨脷洲", "赤柱", "黃竹坑", "數碼港", "淺水灣", "深水灣", "薄扶林", "華富", "aberdeen", "ap lei chau", "stanley", "wong chuk hang", "cyberport", "repulse bay", "pok fu lam"] },
@@ -959,33 +959,57 @@
     return /(?:https?:\/\/)?(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[^\s]+/i.test(text || "");
   }
 
+  function hasExplicitHkSignal(text) {
+    const t = (text || "").trim();
+    if (!t) return false;
+    const lower = t.toLowerCase();
+    if (/(?:香港島|港島|九龍|新界|離島|hong kong|kowloon|new territories|\bhk\b)/i.test(t)) {
+      return true;
+    }
+    return hasHkDistrictSignal(lower);
+  }
+
   function hasHkDistrictSignal(text) {
-    const lower = (text || "").toLowerCase();
-    if (!lower.trim()) return false;
+    const lower = (text || "").toLowerCase().trim();
+    if (!lower) return false;
     return DISTRICT_KEYWORDS.some((item) =>
-      item.region.toLowerCase() === lower.trim() ||
+      item.region.toLowerCase() === lower ||
       item.keys.some((kw) => lower.includes(kw.toLowerCase()))
     );
+  }
+
+  function isHkLatLng(lat, lng) {
+    const la = parseFloat(lat);
+    const lo = parseFloat(lng);
+    if (Number.isNaN(la) || Number.isNaN(lo)) return false;
+    return la >= 22.1 && la <= 22.6 && lo >= 113.8 && lo <= 114.5;
   }
 
   function hasPostalCodeSignal(text) {
     const t = (text || "").trim();
     if (!t) return false;
-    // 英式郵編（如 SW1A 1AA）、加式郵編（如 V6B 1A1）、日本郵編（如 150-0001 / 〒150-0001）、5位或6位或4位（如澳洲/星馬/歐美/台/中郵編）
     if (/(?:〒|\b(?:postal\s*code|postcode|zip\s*code|zip|郵編|郵遞區號)\s*[:：#]?\s*)/i.test(t)) return true;
     if (/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(t)) return true;
     if (/\b[A-Z]\d[A-Z]\s*\d[A-Z]\d\b/i.test(t)) return true;
     if (/\b\d{3}-\d{4}\b/.test(t)) return true;
     if (/\b\d{5,8}\b/.test(t)) return true;
-    if (!hasHkDistrictSignal(t) && /\b\d{4}\b/.test(t)) return true;
+    if (!hasExplicitHkSignal(t) && /\b\d{4}\b/.test(t)) return true;
     return false;
   }
 
-  function isOverseasLocation({ region = "", address = "", name = "", rawText = "" }) {
-    if (region === "海外") return true;
+  function isOverseasLocation({ region = "", address = "", name = "", rawText = "", lat = null, lng = null }) {
     const combined = `${address} ${name} ${rawText}`.trim();
+    if (hasExplicitHkSignal(`${address} ${rawText}`)) {
+      return false;
+    }
+    if (isHkLatLng(lat, lng) && !hasExplicitHkSignal(region) && region !== "海外") {
+      return false;
+    }
+    if (region === "海外") {
+      if (!combined && isHkLatLng(lat, lng)) return false;
+      return true;
+    }
     if (!combined) return false;
-    if (hasHkDistrictSignal(`${address} ${region}`)) return false;
 
     const lower = combined.toLowerCase();
     if (OVERSEAS_KEYWORDS.some((kw) => lower.includes(kw.toLowerCase()))) {
@@ -1001,15 +1025,12 @@
     if (Number.isNaN(lat) || Number.isNaN(lng)) return false;
     if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return false;
     if (isOverseas) return true;
-    return lat >= 22.1 && lat <= 22.6 && lng >= 113.8 && lng <= 114.5;
+    return isHkLatLng(lat, lng);
   }
 
-  function detectRegionFromText(text, currentRegion = "") {
-    if (currentRegion === "海外" || isOverseasLocation({ region: currentRegion, address: text })) {
-      return "海外";
-    }
-    const lower = (text || "").toLowerCase();
-    if (!lower.trim()) return "";
+  function matchHkRegionFromText(text) {
+    const lower = (text || "").toLowerCase().trim();
+    if (!lower) return "";
     for (const item of DISTRICT_KEYWORDS) {
       if (lower.includes(item.region.toLowerCase())) {
         return item.region;
@@ -1022,15 +1043,39 @@
         }
       }
     }
+    return "";
+  }
+
+  function detectRegionFromText(text, currentRegion = "", lat = null, lng = null) {
+    const hkReg = matchHkRegionFromText(text);
+    if (hkReg) {
+      return hkReg;
+    }
+
+    if (isOverseasLocation({ region: currentRegion, address: text, lat, lng })) {
+      return "海外";
+    }
+
+    if (isHkLatLng(lat, lng) && currentRegion && currentRegion !== "海外") {
+      return currentRegion;
+    }
+
+    if (currentRegion && currentRegion !== "海外") {
+      return currentRegion;
+    }
+
     if (hasPostalCodeSignal(text)) {
       return "海外";
     }
+
     return "";
   }
 
   function syncRegionFromText(text) {
     const currentRegion = document.getElementById("fRegion").value;
-    const detected = detectRegionFromText(text, currentRegion);
+    const curLat = document.getElementById("fLat").value;
+    const curLng = document.getElementById("fLng").value;
+    const detected = detectRegionFromText(text, currentRegion, curLat, curLng);
     if (detected) {
       document.getElementById("fRegion").value = detected;
     }
@@ -1482,8 +1527,15 @@
     return csdi || als || osm || null;
   }
 
-  async function resolveCoords({ name, address, region, rawText = "" }) {
-    const overseas = isOverseasLocation({ region, address, name, rawText });
+  async function resolveCoords({ name, address, region, rawText = "", existingLat = null, existingLng = null }) {
+    const overseas = isOverseasLocation({
+      region,
+      address,
+      name,
+      rawText,
+      lat: existingLat,
+      lng: existingLng
+    });
 
     const directAddr = parseDirectLatLng(address, overseas);
     if (directAddr) return { ok: true, ...directAddr, isOverseas: overseas };
@@ -1494,7 +1546,6 @@
     if (overseas) {
       const { postalCodes, queries } = buildOverseasQueries(name, address, rawText);
 
-      // 1. 優先以當地郵編號精準定位（包含 postalcode 參數及組合查詢）
       for (const code of postalCodes) {
         const pcHit = await searchByNominatimPostalCode(code, address || rawText);
         if (pcHit) {
@@ -1613,6 +1664,11 @@
     document.getElementById("fLng").value = fixedLng;
     placeOrMovePickerMarker(fixedLat, fixedLng);
 
+    const addr = document.getElementById("fAddress").value.trim();
+    const name = document.getElementById("fName").value.trim();
+    const reg = detectRegionFromText(`${addr} ${name}`, document.getElementById("fRegion").value, fixedLat, fixedLng);
+    if (reg) document.getElementById("fRegion").value = reg;
+
     const wrap = document.getElementById("pinPickerWrap");
     wrap.style.background = "#f4f9f5";
     wrap.style.borderColor = "#bce3c5";
@@ -1655,15 +1711,26 @@
   async function autoFillLatLngFromAddress(rawText = "") {
     const name = document.getElementById("fName").value.trim();
     const address = document.getElementById("fAddress").value.trim();
-    const region = document.getElementById("fRegion").value;
     const pasteVal = document.getElementById("pasteRaw").value.trim();
+    const curLat = document.getElementById("fLat").value;
+    const curLng = document.getElementById("fLng").value;
+    const combinedText = `${rawText}\n${pasteVal}\n${address}\n${name}`;
+
+    const preRegion = detectRegionFromText(combinedText, document.getElementById("fRegion").value, curLat, curLng);
+    if (preRegion) {
+      document.getElementById("fRegion").value = preRegion;
+    }
+
+    const region = document.getElementById("fRegion").value;
     if (!address && !name && !pasteVal && !rawText) return;
 
     const result = await resolveCoords({
       name,
       address,
       region,
-      rawText: `${rawText}\n${pasteVal}`
+      rawText: `${rawText}\n${pasteVal}`,
+      existingLat: curLat,
+      existingLng: curLng
     });
 
     const tipEl = document.getElementById("parseStatusTip");
@@ -1672,8 +1739,10 @@
       document.getElementById("fLng").value = result.lng;
       if (result.isOverseas) {
         document.getElementById("fRegion").value = "海外";
-      } else if (result.district) {
-        const regMatch = detectRegionFromText(result.district);
+      } else {
+        const regMatch =
+          detectRegionFromText(`${address} ${result.district} ${result.address}`, "", result.lat, result.lng) ||
+          (region !== "海外" ? region : "中西區");
         if (regMatch) document.getElementById("fRegion").value = regMatch;
       }
       if (tipEl) {
@@ -2200,7 +2269,8 @@
     document.getElementById("editId").value = p.id;
     document.getElementById("fName").value = p.name;
     document.getElementById("fCategory").value = p.category;
-    document.getElementById("fRegion").value = p.region;
+    const fixedRegion = detectRegionFromText(`${p.address || ""} ${p.name || ""}`, p.region, p.lat, p.lng) || p.region;
+    document.getElementById("fRegion").value = fixedRegion;
     document.getElementById("fAddress").value = p.address || "";
     document.getElementById("fMainDish").value = p.mainDish || "";
     document.getElementById("fHours").value = p.hours || "";
@@ -2210,11 +2280,11 @@
     document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
     if (p.lat && p.lng) {
-      openPinPicker(parseFloat(p.lat), parseFloat(p.lng), "📍 已顯示定位在地圖上（如需微調可直接拖曳圖釘）", true, p.region === "海外" ? 15 : 17);
+      openPinPicker(parseFloat(p.lat), parseFloat(p.lng), "📍 已顯示定位在地圖上（如需微調可直接拖曳圖釘）", true, fixedRegion === "海外" ? 15 : 17);
     } else {
       document.getElementById("pinPickerWrap").style.display = "none";
     }
-    document.getElementById("parseStatusTip").textContent = "香港地址自動比對官方地址庫；如屬海外地址，會自動切換「海外」並按當地郵編號定位。";
+    document.getElementById("parseStatusTip").textContent = "香港地址自動比對官方地址庫並識別 18 區；海外地址會自動切換「海外」並按當地郵編號定位。";
     document.getElementById("addModal").classList.add("open");
   };
 
@@ -2411,7 +2481,24 @@
       nameInput.value = extractedName;
     }
 
-    const detectedRegion = detectRegionFromText(`${raw}\n${nameInput.value}`, document.getElementById("fRegion").value);
+    if (!document.getElementById("fAddress").value.trim()) {
+      const addrLabelMatch = raw.match(/(?:地址|address|郵編|郵遞區號|postal\s*code|postcode|zip)\s*[:：#]?\s*([^\n\r]{3,80})/i);
+      if (addrLabelMatch) {
+        document.getElementById("fAddress").value = addrLabelMatch[1].trim();
+      } else {
+        const streetMatch = raw.match(/([^\n\r]{2,20}(?:道|街|路|徑|坊|圍|臺|里)[^\n\r]{1,25}(?:號|地下|地舖|樓|室|商場)[^\n\r]{0,15})/);
+        if (streetMatch) {
+          document.getElementById("fAddress").value = streetMatch[1].trim();
+        }
+      }
+    }
+
+    const detectedRegion = detectRegionFromText(
+      `${raw}\n${document.getElementById("fAddress").value}\n${nameInput.value}`,
+      document.getElementById("fRegion").value,
+      document.getElementById("fLat").value,
+      document.getElementById("fLng").value
+    );
     if (detectedRegion) {
       document.getElementById("fRegion").value = detectedRegion;
     }
@@ -2419,20 +2506,6 @@
     const detectedCat = detectCategoryFromText(`${raw}\n${nameInput.value}`);
     if (detectedCat) {
       document.getElementById("fCategory").value = detectedCat;
-    }
-
-    if (!document.getElementById("fAddress").value.trim()) {
-      const addrLabelMatch = raw.match(/(?:地址|address|郵編|郵遞區號|postal\s*code|postcode|zip)\s*[:：#]?\s*([^\n\r]{3,80})/i);
-      if (addrLabelMatch) {
-        document.getElementById("fAddress").value = addrLabelMatch[1].trim();
-        syncRegionFromText(document.getElementById("fAddress").value);
-      } else {
-        const streetMatch = raw.match(/([^\n\r]{2,20}(?:道|街|路|徑|坊|圍|臺|里)[^\n\r]{1,25}(?:號|地下|地舖|樓|室|商場)[^\n\r]{0,15})/);
-        if (streetMatch) {
-          document.getElementById("fAddress").value = streetMatch[1].trim();
-          syncRegionFromText(document.getElementById("fAddress").value);
-        }
-      }
     }
 
     const mainDish = extractMainDishFromText(raw);
@@ -2446,7 +2519,9 @@
       region: document.getElementById("fRegion").value,
       address: document.getElementById("fAddress").value,
       name: nameInput.value,
-      rawText: raw
+      rawText: raw,
+      lat: document.getElementById("fLat").value,
+      lng: document.getElementById("fLng").value
     });
     const hasUrlCoord = Boolean(extractCoordsFromGoogleMapsText(raw, overseas));
     const hasAddrNow = Boolean(document.getElementById("fAddress").value.trim());
@@ -2461,7 +2536,7 @@
 
   document.getElementById("clearPasteBtn").addEventListener("click", () => {
     document.getElementById("pasteRaw").value = "";
-    document.getElementById("parseStatusTip").textContent = "香港地址自動比對官方地址庫；如屬海外地址，會自動切換「海外」並按當地郵編號定位。";
+    document.getElementById("parseStatusTip").textContent = "香港地址自動比對官方地址庫並識別 18 區；海外地址會自動切換「海外」並按當地郵編號定位。";
   });
 
   document.getElementById("savePlaceBtn").addEventListener("click", async () => {
@@ -2473,14 +2548,24 @@
     }
 
     const address = document.getElementById("fAddress").value.trim();
-    syncRegionFromText(`${address} ${name}`);
+    const curLatRaw = parseFloat(document.getElementById("fLat").value);
+    const curLngRaw = parseFloat(document.getElementById("fLng").value);
+    const resolvedRegion = detectRegionFromText(
+      `${address} ${name}`,
+      document.getElementById("fRegion").value,
+      curLatRaw,
+      curLngRaw
+    );
+    if (resolvedRegion) {
+      document.getElementById("fRegion").value = resolvedRegion;
+    }
     const region = document.getElementById("fRegion").value;
     const pasteVal = document.getElementById("pasteRaw").value.trim();
     const editId = document.getElementById("editId").value;
     const existing = editId ? places.find((p) => p.id === editId) : null;
 
-    let lat = parseFloat(document.getElementById("fLat").value);
-    let lng = parseFloat(document.getElementById("fLng").value);
+    let lat = curLatRaw;
+    let lng = curLngRaw;
 
     if (Number.isNaN(lat) || Number.isNaN(lng)) {
       if (address || pasteVal || region === "海外") {
@@ -2503,13 +2588,14 @@
 
     const finalLat = lat !== null && !Number.isNaN(lat) ? lat : null;
     const finalLng = lng !== null && !Number.isNaN(lng) ? lng : null;
+    const finalRegion = detectRegionFromText(`${address} ${name}`, region, finalLat, finalLng) || region;
     const simplifiedHours = simplifyHours(document.getElementById("fHours").value.trim());
 
     const item = {
       id: editId || Date.now().toString(),
       name,
       category: document.getElementById("fCategory").value,
-      region,
+      region: finalRegion,
       address,
       mainDish: document.getElementById("fMainDish").value.trim(),
       hours: simplifiedHours,
@@ -2579,8 +2665,9 @@
     ["pasteRaw", "fName", "fAddress", "fMainDish", "fHours", "fAvgPrice", "fBooking", "fLat", "fLng", "fNote"].forEach(
       (id) => (document.getElementById(id).value = "")
     );
+    document.getElementById("fRegion").value = "中西區";
     document.getElementById("pinPickerWrap").style.display = "none";
-    document.getElementById("parseStatusTip").textContent = "香港地址自動比對官方地址庫；如屬海外地址，會自動切換「海外」並按當地郵編號定位。";
+    document.getElementById("parseStatusTip").textContent = "香港地址自動比對官方地址庫並識別 18 區；海外地址會自動切換「海外」並按當地郵編號定位。";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
       parseInputTextOrUrl(sharedText);
