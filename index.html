@@ -618,13 +618,13 @@
     </h2>
 
     <div class="field" style="background:#f8f7f4; padding:10px; border-radius:10px;">
-      <label>🗺️ 貼上 Google Maps 連結（支援 Short URL 搜尋網上結果）／餐廳資料頁文字</label>
-      <textarea id="pasteRaw" rows="3" placeholder="貼上 Google Maps 連結（例如 https://maps.app.goo.gl/...）或餐廳頁文字..."></textarea>
+      <label>🗺️ 貼上 Google Maps 完整網址／餐廳資料頁文字</label>
+      <textarea id="pasteRaw" rows="3" placeholder="貼上含店名／地址嘅文字，或完整 Google Maps 連結..."></textarea>
       <div class="geo-row" style="margin-top:8px;">
         <button type="button" class="btn-primary btn-sm" id="parseBtn">解析資料</button>
         <button type="button" class="btn-ghost btn-sm" id="clearPasteBtn">清空貼文</button>
       </div>
-      <div class="helper-tip" id="parseStatusTip">提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。</div>
+      <div class="helper-tip" id="parseStatusTip">提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。</div>
     </div>
 
     <input type="hidden" id="editId" />
@@ -812,8 +812,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const STORAGE_KEY = "somedate_restaurants_v19";
-  const NUDGE_KEY = "somedate_restaurants_nudges_v19";
+  const STORAGE_KEY = "somedate_restaurants_v20";
+  const NUDGE_KEY = "somedate_restaurants_nudges_v20";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
 
   const REGION_VIEW_CENTERS = {
@@ -870,6 +870,10 @@
     "沙田", "大圍", "火炭", "馬鞍山", "石門", "大埔", "粉嶺", "上水", "將軍澳", "西貢", "屯門",
     "元朗", "天水圍", "東涌"
   ];
+
+  function isShortGoogleMapsUrl(text) {
+    return /(?:https?:\/\/)?(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[^\s]+/i.test(text || "");
+  }
 
   function detectRegionFromText(text) {
     const lower = (text || "").toLowerCase();
@@ -948,6 +952,7 @@
   }
 
   function extractLocationTargets(name, address, region) {
+    const cleanNameRaw = /^https?:\/\//i.test((name || "").trim()) ? "" : (name || "").trim();
     const cleanedAddr = stripFloorAndUnit(address);
     const noCountryAddr = cleanedAddr
       .replace(/\b(?:Hong Kong Island|Kowloon|New Territories|Hong Kong|HK)\b/gi, " ")
@@ -956,7 +961,6 @@
 
     const coreAddr = stripAreaPrefixes(noCountryAddr);
 
-    // 拆出門牌號後面連寫嘅大廈／商場／酒店名（例如「麼地道69號帝苑酒店」->「帝苑酒店」）
     const afterDoorBuildingMatches = [
       ...coreAddr.matchAll(/(?:道|街|路|徑|坊|圍|臺|里)\s*\d+(?:\s*-\s*\d+)?\s*號?\s*([^\s]{2,18}(?:廣場|中心|大廈|商場|花園|城|閣|樓|邨|苑|坊|台|座|酒店)(?:[一二三四五六七八九十\d]+期)?)/g)
     ].map((m) => stripAreaPrefixes(m[1].trim()));
@@ -979,8 +983,8 @@
     const enStreetOnly = enStreetWithNo.replace(/^\d+(?:\s*-\s*\d+)?\s+/, "").trim();
     const zhStreetOnly = zhStreetWithNo.replace(/\s*\d+(?:\s*-\s*\d+)?\s*號?$/, "").trim();
 
-    const bracketBuildings = extractBuildingKeywords(name);
-    const cleanName = (name || "").replace(/[（(][^）)]+[）)]/g, "").trim();
+    const bracketBuildings = extractBuildingKeywords(cleanNameRaw);
+    const cleanName = cleanNameRaw.replace(/[（(][^）)]+[）)]/g, "").trim();
 
     return [...new Set([
       zhStreetWithNo,
@@ -998,7 +1002,7 @@
       zhStreetOnly,
       enStreetOnly,
       noCountryAddr
-    ].map((s) => s.trim()).filter((s) => s.length >= 2))];
+    ].map((s) => s.trim()).filter((s) => s.length >= 2 && !/^https?:\/\//i.test(s)))];
   }
 
   function parseDirectLatLng(input) {
@@ -1103,7 +1107,7 @@
   async function searchByHkCsdi(q) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 2600);
       const res = await fetch(`https://www.geodata.gov.hk/gs/api/v1.0.0/locationSearch?q=${encodeURIComponent(q)}`, {
         signal: controller.signal
       });
@@ -1135,7 +1139,7 @@
   async function searchByNominatim(q) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 2600);
       const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=hk&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, {
         signal: controller.signal,
@@ -1169,12 +1173,18 @@
 
     const targets = extractLocationTargets(name, address, region);
 
-    for (const q of targets) {
+    // 並行查前幾個高優先關鍵字，加快回應速度避免卡死
+    const primaryBatch = targets.slice(0, 4);
+    const primaryHits = await Promise.all(primaryBatch.map((q) => searchByHkCsdi(q)));
+    const firstHkPrimary = primaryHits.find(Boolean);
+    if (firstHkPrimary) return { ok: true, ...firstHkPrimary };
+
+    for (const q of targets.slice(4)) {
       const hitHk = await searchByHkCsdi(q);
       if (hitHk) return { ok: true, ...hitHk };
     }
 
-    for (const q of targets) {
+    for (const q of targets.slice(0, 5)) {
       const hitOsm = await searchByNominatim(q);
       if (hitOsm) return { ok: true, ...hitOsm };
     }
@@ -1305,7 +1315,7 @@
       document.getElementById("fLat").value = "";
       document.getElementById("fLng").value = "";
       if (tipEl) {
-        tipEl.textContent = `⚠️ ${result.source}，未填寫預設中心點，請喺地圖點選。`;
+        tipEl.textContent = `⚠️ ${result.source}，請喺下方地圖點選位置，或直接貼上經緯度（例如 22.296, 114.175）。`;
       }
       openPinPicker(
         result.center.lat,
@@ -1412,61 +1422,23 @@
     return positivePatterns.some((re) => re.test(t));
   }
 
-  async function searchWebByGoogleMapsUrl(urlStr) {
-    const cleanUrl = (urlStr || "").trim();
-    if (!/^https?:\/\//i.test(cleanUrl)) return "";
-
-    const shortCodeMatch = cleanUrl.match(/(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/([A-Za-z0-9_-]+)/i);
-    const queries = [
-      `"${cleanUrl}"`,
-      shortCodeMatch ? `"${shortCodeMatch[1]}" google maps` : "",
-      `${cleanUrl} 香港 餐廳`
-    ].filter(Boolean);
-
-    const snippets = [];
-    for (const q of queries) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5000);
-        const searchProxy = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
-        const res = await fetch(searchProxy, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!res.ok) continue;
-        const body = ((await res.text()) || "").trim();
-        if (body && body.length > 40) {
-          snippets.push(body.slice(0, 7000));
-          break;
-        }
-      } catch {}
-    }
-
-    return snippets.join("\n");
-  }
-
   async function fetchOpenRiceSnippet(name, region) {
     const cleanName = (name || "").replace(/[（(][^）)]+[）)]/g, "").trim();
-    if (!cleanName) return "";
+    if (!cleanName || /^https?:\/\//i.test(cleanName)) return "";
 
-    const queries = [
-      `site:openrice.com/zh/hongkong ${cleanName} ${region || ""} 訂座`,
-      `openrice ${cleanName} ${region || ""} 訂座`
-    ];
-
-    for (const q of queries) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
-        const url = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timer);
-        if (!res.ok) continue;
-        const body = ((await res.text()) || "").slice(0, 7000);
-        if (body && /openrice/i.test(body)) {
-          return body;
-        }
-      } catch {}
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2600);
+      const q = `site:openrice.com/zh/hongkong ${cleanName} ${region || ""} 訂座`;
+      const url = `https://r.jina.ai/http://duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) return "";
+      const body = ((await res.text()) || "").slice(0, 5000);
+      return /openrice/i.test(body) ? body : "";
+    } catch {
+      return "";
     }
-    return "";
   }
 
   async function determineBookingStatus(sourceText, name, region) {
@@ -1926,12 +1898,13 @@
     document.getElementById("fLng").value = p.lng ?? "";
     document.getElementById("fNote").value = p.note || "";
     document.getElementById("pinPickerWrap").style.display = "none";
-    document.getElementById("parseStatusTip").textContent = "提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。";
+    document.getElementById("parseStatusTip").textContent = "提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
     document.getElementById("addModal").classList.add("open");
   };
 
   async function autoUpdatePlaceDetailsFromInput(externalText = "") {
-    const name = document.getElementById("fName").value.trim();
+    const rawName = document.getElementById("fName").value.trim();
+    const name = /^https?:\/\//i.test(rawName) ? "" : rawName;
     const address = document.getElementById("fAddress").value.trim();
     const region = document.getElementById("fRegion").value;
     const pasteVal = document.getElementById("pasteRaw").value.trim();
@@ -1957,7 +1930,7 @@
       }
     }
 
-    if (!bookingEl.dataset.manual) {
+    if (!bookingEl.dataset.manual && name) {
       const detectedBooking = await determineBookingStatus(sourceText, name, region);
       bookingEl.value = detectedBooking;
     }
@@ -1965,7 +1938,7 @@
 
   document.getElementById("fName").addEventListener("input", () => {
     const nameVal = document.getElementById("fName").value.trim();
-    if (!nameVal) return;
+    if (!nameVal || /^https?:\/\//i.test(nameVal)) return;
     syncRegionFromText(nameVal);
     const cat = detectCategoryFromText(nameVal);
     if (cat) document.getElementById("fCategory").value = cat;
@@ -1977,7 +1950,8 @@
   });
 
   document.getElementById("geocodeBtn").addEventListener("click", async () => {
-    const name = document.getElementById("fName").value.trim();
+    const rawName = document.getElementById("fName").value.trim();
+    const name = /^https?:\/\//i.test(rawName) ? "" : rawName;
     const address = document.getElementById("fAddress").value.trim();
     const pasteVal = document.getElementById("pasteRaw").value.trim();
 
@@ -1993,16 +1967,19 @@
 
     try {
       await autoFillLatLngFromAddress(pasteVal);
-      await autoUpdatePlaceDetailsFromInput();
+      if (name || address) {
+        await autoUpdatePlaceDetailsFromInput();
+      }
       btn.textContent = "✅ 已更新";
-      setTimeout(() => (btn.textContent = prevText), 1600);
+      setTimeout(() => (btn.textContent = prevText), 1500);
     } catch {
       btn.textContent = prevText;
     }
   });
 
   document.getElementById("gmapSearchBtn").addEventListener("click", () => {
-    const name = document.getElementById("fName").value.trim();
+    const rawName = document.getElementById("fName").value.trim();
+    const name = /^https?:\/\//i.test(rawName) ? "" : rawName;
     const region = document.getElementById("fRegion").value;
     const query = name ? `${name} ${region}` : region;
     const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
@@ -2035,7 +2012,7 @@
     let m;
     while ((m = labelRegex.exec(text || "")) !== null) {
       const cleaned = m[1].replace(/[#@]\S+/g, "").replace(/\$\d+(?:\.\d+)?/g, "").trim();
-      if (cleaned && cleaned.length >= 2) candidates.push(cleaned);
+      if (cleaned && cleaned.length >= 2 && !/^https?:\/\//i.test(cleaned)) candidates.push(cleaned);
     }
 
     const dishKeywords = /(?:和牛|牛扒|意粉|拉麵|船麵|刺身|壽司|丼|漢堡|蛋撻|窩夫|梳乎厘|咖喱|烤餅|炸雞|部隊鍋|烤肉|火鍋|雞煲|點心|燒味|雲吞麵|河粉|海南雞|冬蔭功|提拉米蘇|tiramisu|pasta|burger|ramen|latte|steak)/i;
@@ -2065,13 +2042,20 @@
     const placeMatch = text.match(/google\.[^\/\s]+\/maps\/place\/([^\/?#]+)/i);
     if (placeMatch && placeMatch[1]) {
       const decoded = decodeURIComponent(placeMatch[1]).replace(/\+/g, " ").trim();
-      if (decoded && decoded.length <= 45) return decoded;
+      if (decoded && decoded.length <= 45 && !/^https?:\/\//i.test(decoded)) return decoded;
     }
 
     const queryParamMatch = text.match(/[?&](?:q|query)=([^&#\s]+)/i);
     if (queryParamMatch && queryParamMatch[1]) {
       const decoded = decodeURIComponent(queryParamMatch[1]).replace(/\+/g, " ").trim();
-      if (decoded && decoded.length <= 45 && !/^22\.\d+,11[34]\.\d+$/.test(decoded)) return decoded;
+      if (decoded && decoded.length <= 45 && !/^https?:\/\//i.test(decoded) && !/^22\.\d+,11[34]\.\d+$/.test(decoded)) {
+        return decoded;
+      }
+    }
+
+    // 若整段只有短連結或網址，絕不把網址／查詢詞當成餐廳名稱
+    if (/^https?:\/\/\S+$/i.test(text) || isShortGoogleMapsUrl(text) && text.split(/\r?\n/).length <= 2) {
+      return "";
     }
 
     const lines = text
@@ -2080,9 +2064,10 @@
       .filter((l) =>
         l &&
         !/^https?:\/\//i.test(l) &&
+        !/["']?https?:\/\//i.test(l) &&
         !/^(Title:|URL Source:|Markdown Content:|方向|路線|儲存|分享|傳送至手機|評論|相片|關於|總覽|地圖|Directions|Save|Share|Reviews|Photos|Overview)$/i.test(l) &&
         !/^\d+(\.\d+)?\s*\(\d[\d,]*\)/.test(l) &&
-        !/(?:營業時間|地址|電話|訂座|預約|duckduckgo|search)/i.test(l)
+        !/(?:營業時間|地址|電話|訂座|預約|duckduckgo|search|goo\.gl|maps\.app)/i.test(l)
       );
 
     for (const line of lines) {
@@ -2090,7 +2075,7 @@
         .replace(/^Title:\s*/i, "")
         .replace(/\s*[-·|｜]\s*(?:Google\s*(?:Maps|地圖)|OpenRice).*$/i, "")
         .trim();
-      if (cleaned.length >= 2 && cleaned.length <= 40 && !/google\s*maps|maps\.app\.goo\.gl/i.test(cleaned)) {
+      if (cleaned.length >= 2 && cleaned.length <= 40 && !/google\s*maps|maps\.app\.goo\.gl|https?:\/\//i.test(cleaned)) {
         return cleaned;
       }
     }
@@ -2103,68 +2088,60 @@
     if (!raw) return;
 
     const tipEl = document.getElementById("parseStatusTip");
-    const parseBtn = document.getElementById("parseBtn");
-    const origBtnText = parseBtn ? parseBtn.textContent : "解析資料";
-    if (parseBtn) parseBtn.textContent = "解析中...";
+    const nameInput = document.getElementById("fName");
 
-    try {
-      let combinedText = raw;
-      const urlMatch = raw.match(/https?:\/\/[^\s]+/i);
+    // 如果之前誤填咗網址做店名，先清走
+    if (/^["']?https?:\/\//i.test(nameInput.value.trim())) {
+      nameInput.value = "";
+    }
 
-      if (urlMatch && /google\.[^\/\s]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps/i.test(urlMatch[0])) {
-        if (tipEl) tipEl.textContent = "正在根據 Google Maps 網址搜尋網上結果...";
-        const webSnippet = await searchWebByGoogleMapsUrl(urlMatch[0]);
-        if (webSnippet) {
-          combinedText = `${raw}\n${webSnippet}`;
-        }
+    if (isShortGoogleMapsUrl(raw) && !raw.includes("\n")) {
+      if (tipEl) {
+        tipEl.textContent = "⚠️ 呢條係 Google Maps 短連結（maps.app.goo.gl），無法自動還原店名；請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
       }
+      return;
+    }
 
-      const extractedName = extractPlaceNameFromText(combinedText);
-      const nameInput = document.getElementById("fName");
-      if (extractedName && !nameInput.value.trim()) {
-        nameInput.value = extractedName;
-      }
+    const extractedName = extractPlaceNameFromText(raw);
+    if (extractedName && !nameInput.value.trim()) {
+      nameInput.value = extractedName;
+    }
 
-      const detectedRegion = detectRegionFromText(`${combinedText}\n${nameInput.value}`);
-      if (detectedRegion) {
-        document.getElementById("fRegion").value = detectedRegion;
-      }
+    const detectedRegion = detectRegionFromText(`${raw}\n${nameInput.value}`);
+    if (detectedRegion) {
+      document.getElementById("fRegion").value = detectedRegion;
+    }
 
-      const detectedCat = detectCategoryFromText(`${combinedText}\n${nameInput.value}`);
-      if (detectedCat) {
-        document.getElementById("fCategory").value = detectedCat;
-      }
+    const detectedCat = detectCategoryFromText(`${raw}\n${nameInput.value}`);
+    if (detectedCat) {
+      document.getElementById("fCategory").value = detectedCat;
+    }
 
-      if (!document.getElementById("fAddress").value.trim()) {
-        const addrLabelMatch = combinedText.match(/(?:地址|address)\s*[:：]?\s*([^\n\r]{4,70})/i);
-        if (addrLabelMatch) {
-          document.getElementById("fAddress").value = addrLabelMatch[1].trim();
+    if (!document.getElementById("fAddress").value.trim()) {
+      const addrLabelMatch = raw.match(/(?:地址|address)\s*[:：]?\s*([^\n\r]{4,70})/i);
+      if (addrLabelMatch) {
+        document.getElementById("fAddress").value = addrLabelMatch[1].trim();
+        syncRegionFromText(document.getElementById("fAddress").value);
+      } else {
+        const streetMatch = raw.match(/([^\n\r]{2,20}(?:道|街|路|徑|坊|圍|臺|里)[^\n\r]{1,25}(?:號|地下|地舖|樓|室|商場)[^\n\r]{0,15})/);
+        if (streetMatch) {
+          document.getElementById("fAddress").value = streetMatch[1].trim();
           syncRegionFromText(document.getElementById("fAddress").value);
-        } else {
-          const streetMatch = combinedText.match(/([^\n\r]{2,20}(?:道|街|路|徑|坊|圍|臺|里)[^\n\r]{1,25}(?:號|地下|地舖|樓|室|商場)[^\n\r]{0,15})/);
-          if (streetMatch) {
-            document.getElementById("fAddress").value = streetMatch[1].trim();
-            syncRegionFromText(document.getElementById("fAddress").value);
-          }
         }
       }
+    }
 
-      const mainDish = extractMainDishFromText(combinedText);
-      if (mainDish && !document.getElementById("fMainDish").value.trim()) {
-        document.getElementById("fMainDish").value = mainDish;
-      }
+    const mainDish = extractMainDishFromText(raw);
+    if (mainDish && !document.getElementById("fMainDish").value.trim()) {
+      document.getElementById("fMainDish").value = mainDish;
+    }
 
-      await autoUpdatePlaceDetailsFromInput(combinedText);
+    await autoUpdatePlaceDetailsFromInput(raw);
 
-      const hasUrlCoord = Boolean(extractCoordsFromGoogleMapsText(combinedText));
-      const hasAddrNow = Boolean(document.getElementById("fAddress").value.trim());
-      if (hasUrlCoord || hasAddrNow) {
-        await autoFillLatLngFromAddress(combinedText);
-      } else if (tipEl) {
-        tipEl.textContent = "已搜尋網上資料並更新欄位；請確認或填寫地址後按「🔍 查地址」，或直接喺地圖揀位置。";
-      }
-    } finally {
-      if (parseBtn) parseBtn.textContent = origBtnText;
+    const hasUrlCoord = Boolean(extractCoordsFromGoogleMapsText(raw));
+    const hasAddrNow = Boolean(document.getElementById("fAddress").value.trim());
+    if (hasUrlCoord || hasAddrNow) {
+      await autoFillLatLngFromAddress(raw);
     }
   }
 
@@ -2174,13 +2151,14 @@
 
   document.getElementById("clearPasteBtn").addEventListener("click", () => {
     document.getElementById("pasteRaw").value = "";
-    document.getElementById("parseStatusTip").textContent = "提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。";
+    document.getElementById("parseStatusTip").textContent = "提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
   });
 
   document.getElementById("savePlaceBtn").addEventListener("click", async () => {
-    const name = document.getElementById("fName").value.trim();
+    const rawName = document.getElementById("fName").value.trim();
+    const name = /^https?:\/\//i.test(rawName) ? "" : rawName;
     if (!name) {
-      alert("請輸入餐廳名稱！");
+      alert("請輸入餐廳名稱（唔好填網址）！");
       return;
     }
 
@@ -2296,7 +2274,7 @@
       (id) => (document.getElementById(id).value = "")
     );
     document.getElementById("pinPickerWrap").style.display = "none";
-    document.getElementById("parseStatusTip").textContent = "提示：填好地址後按「🔍 查地址」會自動拆分地區、忽略樓層並拆出純街道／大廈／酒店定位，查唔到會提示喺地圖點選。";
+    document.getElementById("parseStatusTip").textContent = "提示：短連結（maps.app.goo.gl）無法直接還原店名，請直接輸入「餐廳名稱」同「地址」再按「🔍 查地址」，或按「📍 地圖揀」。";
     if (sharedText) {
       document.getElementById("pasteRaw").value = sharedText;
       parseInputTextOrUrl(sharedText);
