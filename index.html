@@ -66,6 +66,27 @@
       color: var(--muted);
     }
 
+    .sync-status {
+      font-size: 0.74rem;
+      color: var(--green);
+      background: var(--green-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      margin-left: 6px;
+      white-space: nowrap;
+    }
+
+    .sync-status.syncing {
+      color: var(--blue);
+      background: var(--blue-soft);
+    }
+
+    .sync-status.error {
+      color: #c93b2b;
+      background: #fdecec;
+    }
+
     .header-btns {
       display: flex;
       gap: 8px;
@@ -553,7 +574,7 @@
 <header>
   <div class="header-top">
     <div class="brand">
-      <h1>🍽️ 遲啲食 <span>餐廳清單</span></h1>
+      <h1>🍽️ 遲啲食 <span>餐廳清單</span><span class="sync-status syncing" id="syncBadge">☁️ 連線中</span></h1>
     </div>
     <div class="header-btns">
       <button class="btn-ghost btn-sm" id="locateBtn">📡 附近</button>
@@ -824,7 +845,30 @@
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getDatabase,
+    ref,
+    onValue,
+    set
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBZL6HUAF7UL5hSfJiGVRLVW3Ziu43d0Vc",
+    authDomain: "savetoeat-e4982.firebaseapp.com",
+    databaseURL: "https://savetoeat-e4982-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "savetoeat-e4982",
+    storageBucket: "savetoeat-e4982.firebasestorage.app",
+    messagingSenderId: "63391269069",
+    appId: "1:63391269069:web:3543994a3dfc5684032984",
+    measurementId: "G-2S0YY0VNEJ"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const DB_PLACES_REF = ref(db, "somedate_restaurants_v28/places");
+
   const STORAGE_KEY = "somedate_restaurants_v28";
   const NUDGE_KEY = "somedate_restaurants_nudges_v28";
   const LAST_CLIP_KEY = "somedate_last_clipboard_url";
@@ -971,6 +1015,13 @@
     "沙田", "大圍", "火炭", "馬鞍山", "石門", "大埔", "粉嶺", "上水", "將軍澳", "西貢", "屯門",
     "元朗", "天水圍", "東涌"
   ];
+
+  function setSyncBadge(state, text) {
+    const badge = document.getElementById("syncBadge");
+    if (!badge) return;
+    badge.className = `sync-status ${state}`;
+    badge.textContent = text;
+  }
 
   function isShortGoogleMapsUrl(text) {
     return /(?:https?:\/\/)?(?:maps\.app\.goo\.gl|goo\.gl\/maps)\/[^\s]+/i.test(text || "");
@@ -1889,7 +1940,7 @@
     }
   ];
 
-  let places = loadPlaces();
+  let places = loadLocalCache();
   let currentTab = "list";
   let currentStatus = "ALL";
   let currentCuisine = "ALL";
@@ -1900,6 +1951,7 @@
   let mapInitialized = false;
   let selectedRating = 5;
   let pendingClipboardText = "";
+  let hasInitializedCloud = false;
 
   ["fHours", "fAvgPrice"].forEach((id) => {
     const el = document.getElementById(id);
@@ -1915,17 +1967,64 @@
     });
   }
 
-  function loadPlaces() {
+  function loadLocalCache() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_DATA));
       return [...SAMPLE_DATA];
     }
-    try { return JSON.parse(raw) || []; } catch { return []; }
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [...SAMPLE_DATA];
+    } catch {
+      return [...SAMPLE_DATA];
+    }
   }
 
-  function savePlaces() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
+  function saveLocalCache(list) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  }
+
+  async function savePlaces() {
+    saveLocalCache(places);
+    setSyncBadge("syncing", "☁️ 同步中...");
+    try {
+      await set(DB_PLACES_REF, places);
+      setSyncBadge("", "☁️ 已同步");
+    } catch (err) {
+      console.error("Firebase write error:", err);
+      setSyncBadge("error", "⚠️ 同步失敗");
+    }
+  }
+
+  function startRealtimeSync() {
+    onValue(
+      DB_PLACES_REF,
+      (snapshot) => {
+        const val = snapshot.val();
+        if (val !== null && val !== undefined) {
+          const list = Array.isArray(val) ? val.filter(Boolean) : Object.values(val).filter(Boolean);
+          places = list;
+          saveLocalCache(places);
+          hasInitializedCloud = true;
+          setSyncBadge("", "☁️ 已同步");
+          refreshViews();
+        } else if (!hasInitializedCloud) {
+          hasInitializedCloud = true;
+          const seed = loadLocalCache();
+          places = seed.length > 0 ? seed : [...SAMPLE_DATA];
+          savePlaces();
+        } else {
+          places = [];
+          saveLocalCache([]);
+          setSyncBadge("", "☁️ 已同步");
+          refreshViews();
+        }
+      },
+      (err) => {
+        console.error("Firebase read error:", err);
+        setSyncBadge("error", "⚠️ 離線／權限受限");
+      }
+    );
   }
 
   function getDistanceMeters(lat1, lon1, lat2, lon2) {
@@ -2273,7 +2372,7 @@
     btn.classList.toggle("selected");
   });
 
-  document.getElementById("saveVisitBtn").addEventListener("click", () => {
+  document.getElementById("saveVisitBtn").addEventListener("click", async () => {
     const id = document.getElementById("visitPlaceId").value;
     const attendees = Array.from(document.querySelectorAll("#peoplePicker .person-btn.selected"))
       .map((b) => b.dataset.person);
@@ -2291,28 +2390,28 @@
         : p
     );
 
-    savePlaces();
     document.getElementById("visitModal").classList.remove("open");
     refreshViews();
+    await savePlaces();
   });
 
-  document.getElementById("unvisitBtn").addEventListener("click", () => {
+  document.getElementById("unvisitBtn").addEventListener("click", async () => {
     const id = document.getElementById("visitPlaceId").value;
     places = places.map((p) =>
       p.id === id
         ? { ...p, visited: false, rating: null, attendees: [], reviewNote: "" }
         : p
     );
-    savePlaces();
     document.getElementById("visitModal").classList.remove("open");
     refreshViews();
+    await savePlaces();
   });
 
-  window.deletePlace = function (id) {
+  window.deletePlace = async function (id) {
     if (!confirm("確定刪除呢間餐廳？")) return;
     places = places.filter((p) => p.id !== id);
-    savePlaces();
     refreshViews();
+    await savePlaces();
   };
 
   window.editPlace = function (id) {
@@ -2668,9 +2767,9 @@
       places.unshift(item);
     }
 
-    savePlaces();
     document.getElementById("addModal").classList.remove("open");
     refreshViews();
+    await savePlaces();
   });
 
   function openPlanner() {
@@ -2831,6 +2930,7 @@
   });
 
   renderList();
+  startRealtimeSync();
   window.addEventListener("focus", () => checkClipboardForUrl(false));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
