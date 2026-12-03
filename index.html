@@ -1984,17 +1984,26 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   }
 
-  async function savePlaces() {
-    saveLocalCache(places);
-    setSyncBadge("syncing", "☁️ 同步中...");
-    try {
-      await set(DB_PLACES_REF, places);
-      setSyncBadge("", "☁️ 已同步");
-    } catch (err) {
-      console.error("Firebase write error:", err);
-      setSyncBadge("error", "⚠️ 同步失敗");
-    }
+  function sanitizeForFirebase(data) {
+  return JSON.parse(
+    JSON.stringify(data, (key, value) => (value === undefined ? null : value))
+  );
+}
+
+async function savePlaces() {
+  const cleanPlaces = sanitizeForFirebase(places);
+  places = cleanPlaces;
+  saveLocalCache(cleanPlaces);
+  setSyncBadge("syncing", "☁️ 同步中...");
+  try {
+    await set(DB_PLACES_REF, cleanPlaces);
+    setSyncBadge("", "☁️ 已同步");
+  } catch (err) {
+    console.error("Firebase write error:", err);
+    setSyncBadge("error", `⚠️ 同步失敗 (${err.code || "未知錯誤"})`);
   }
+}
+
 
   function startRealtimeSync() {
     onValue(
